@@ -1,0 +1,154 @@
+# RecruitFlow — Recruiter CRM / Mini ATS
+
+A multi-user recruitment CRM (Applicant Tracking System): recruiters post jobs
+and manage candidates through a hiring pipeline; candidates sign up, browse
+open jobs, and apply with a CV. Built as a portfolio-grade project that's also
+meant to be usable by real recruiters.
+
+This maps directly to the original brief:
+
+| Note | Where it lives |
+|---|---|
+| CRM — service, Job Portal | Whole app: recruiter + candidate portal |
+| Live on website | React SPA (frontend) + FastAPI REST API (backend) |
+| LinkedIn templates → Portal | `JobTemplate` model — recruiters save a reusable job-post template and spin up new postings from it |
+| Candidates apply to ongoing jobs, login | Role-based auth (recruiter / candidate), candidate job browsing + apply |
+| CV → Job application → Entries | `Application` row created per CV upload, linked to job + candidate |
+| Hire checkpoints in system | `PipelineStage` model — Applied → Screening → Interview → Offer → Hired/Rejected, customizable per job |
+| Shouldn't allow malicious logins | Failed-login tracking, account lockout, per-IP rate limiting on `/login` |
+
+> Note on "LinkedIn templates": this does **not** scrape or pull live data from
+> LinkedIn (no public API exists for that, and scraping would violate their
+> terms). It's a template a recruiter defines once — e.g. styled after a
+> typical LinkedIn job-post format — and reuses to create jobs faster.
+
+## Tech stack
+
+- **Frontend**: React 18 + React Router, Vite, Axios
+- **Backend**: Python, FastAPI, SQLAlchemy 2.0
+- **Database**: PostgreSQL (psycopg3 driver)
+- **Auth**: JWT (python-jose), bcrypt password hashing (passlib)
+- **Rate limiting**: slowapi
+- **Containerization**: Docker + docker-compose
+
+## Data model
+
+```
+User (recruiter | candidate)
+ ├─ JobTemplate (recruiter-owned, reusable job-post template)
+ ├─ Job (posted by a recruiter, optionally from a template)
+ │   ├─ PipelineStage (ordered checkpoints: Applied, Screening, ...)
+ │   └─ Application (candidate_id, cv_file_path, current_stage_id)
+ │        └─ ApplicationStageHistory (audit trail of every stage move)
+ └─ LoginAttempt (every login attempt, success or fail — brute-force detection)
+```
+
+## API overview
+
+- `POST /api/auth/signup`, `POST /api/auth/login`
+- `POST/GET /api/job-templates`
+- `POST /api/jobs`, `GET /api/jobs` (open jobs), `GET /api/jobs/mine`, `GET /api/jobs/{id}`
+- `POST /api/applications` (multipart: job_id, cover_note, cv file)
+- `GET /api/applications/me`, `GET /api/applications/job/{job_id}`
+- `GET /api/applications/job/{job_id}/stages`
+- `PATCH /api/applications/{id}/stage` (move a candidate to a different checkpoint)
+- `GET /api/analytics/overview`, `GET /api/analytics/jobs/{job_id}/funnel`
+
+Interactive API docs are auto-generated at `/docs` once the backend is running.
+
+## Security notes (anti-malicious-login)
+
+- Every login attempt is logged (`login_attempts` table) with email + IP.
+- After 5 consecutive failed attempts, the account is locked for 15 minutes
+  (both configurable via `.env`).
+- The `/api/auth/login` route is additionally rate-limited to 10 requests/minute
+  per IP, independent of which email is being targeted (guards against
+  distributed password-spraying).
+- Passwords are always bcrypt-hashed, never stored or logged in plain text.
+
+This is a solid MVP baseline — for production you'd add things like CAPTCHA on
+repeated failures, email verification enforcement, and refresh tokens.
+
+## Security notes (malicious file uploads)
+
+Recruiters are a classic target for malware delivered as fake resumes, so CV
+uploads get real checks, not just a client-supplied label:
+
+- **Magic-byte / file-signature check**: the file's actual first bytes are
+  verified against what it claims to be (PDF/DOC/DOCX). The browser's
+  `Content-Type` header is attacker-controlled and never trusted alone — a
+  `virus.exe` renamed to `resume.pdf` is rejected.
+- **Size cap** (5MB default) enforced while reading, so an oversized upload
+  can't exhaust memory/disk first.
+- **Optional ClamAV virus scan** (`ENABLE_VIRUS_SCAN=true` in `.env` + the
+  `clamav` service in `docker-compose.yml`): scans file content for actual
+  malware signatures — catches a well-formed PDF/Word doc with an embedded
+  exploit/macro payload, which signature-checking alone can't. Off by
+  default locally (the virus DB download takes a few minutes on first
+  boot); strongly recommended before accepting real public uploads.
+- **No static file serving**: CVs are never exposed at a guessable/public
+  URL. They're served through `GET /api/applications/{id}/cv`, which checks
+  the requester is either the recruiter who owns that job or the candidate
+  who submitted it, and always forces a download (`Content-Disposition:
+  attachment` + `X-Content-Type-Options: nosniff`) so nothing can render
+  inline in the browser.
+- Stored filenames are server-generated (`uuid + extension-from-verified-type`),
+  never derived from the user's original filename — closes off path-traversal
+  tricks via a crafted filename.
+
+## Running it
+
+### Option A — Docker (recommended)
+
+```bash
+cd backend && cp .env.example .env   # edit SECRET_KEY at minimum
+cd ..
+docker compose up --build
+```
+
+- Backend: http://localhost:8000 (docs at `/docs`)
+- Frontend: http://localhost:5173
+- Postgres: localhost:5432
+
+### Option B — manual
+
+```bash
+# Backend
+cd backend
+python -m venv venv && source venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env   # point DATABASE_URL at your local Postgres
+uvicorn app.main:app --reload
+
+# Frontend (separate terminal)
+cd frontend
+npm install
+npm run dev
+```
+
+Tables are auto-created on backend startup for development
+(`Base.metadata.create_all`). Switch to Alembic migrations before any real
+production deployment.
+
+## What's built vs. what's next
+
+**Built and tested end-to-end** (backend verified with an automated
+signup → login → post job → apply with CV → move pipeline stage → analytics
+smoke test):
+- Multi-user auth (recruiter/candidate) with lockout + rate limiting
+- Job posting + reusable templates
+- Candidate application flow with CV upload, validated by file signature
+  (tested: a spoofed "fake.pdf" is correctly rejected), served only through
+  an authorized download endpoint (tested: a stranger can't fetch someone
+  else's CV)
+- Configurable hiring pipeline with audit history
+- Basic analytics (totals + per-job funnel)
+- React frontend covering all of the above
+
+**Good next additions**:
+- Email verification on signup
+- Recruiter-defined custom pipeline stages via the UI (API already supports it)
+- Resume parsing (auto-extract candidate name/skills from the CV)
+- Notifications (email the candidate when their stage changes)
+- Pagination/search/filter on the candidates table for jobs with many applicants
+- Deploy: backend to Render/Railway, frontend to Vercel/Netlify, DB to a managed Postgres

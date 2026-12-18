@@ -1,0 +1,102 @@
+:root {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: #1a1a2e;
+  background: #f7f7fb;
+}
+
+body { margin: 0; }
+
+.navbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem 2rem;
+  background: #1a1a2e;
+  color: white;
+}
+
+.navbar a, .link-button {
+  color: white;
+  text-decoration: none;
+  margin-left: 1.25rem;
+  background: none;
+  border: none;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.brand { font-weight: 700; font-size: 1.25rem; margin-left: 0 !important; }
+
+main { max-width: 900px; margin: 0 auto; padding: 2rem 1rem; }
+
+.page h2 { margin-top: 0; }
+
+.card, .auth-card {
+  background: white;
+  border-radius: 10px;
+  padding: 1.5rem;
+  margin-bottom: 1.5rem;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+}
+
+.auth-card { max-width: 420px; margin: 2rem auto; }
+
+form label {
+  display: block;
+  margin-bottom: 0.9rem;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+form input, form textarea, form select {
+  display: block;
+  width: 100%;
+  margin-top: 0.3rem;
+  padding: 0.55rem;
+  border-radius: 6px;
+  border: 1px solid #ccc;
+  font-size: 1rem;
+  box-sizing: border-box;
+}
+
+button {
+  background: #4338ca;
+  color: white;
+  border: none;
+  padding: 0.6rem 1.2rem;
+  border-radius: 6px;
+  font-size: 1rem;
+  cursor: pointer;
+  margin-right: 0.5rem;
+}
+
+button:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.error { color: #d62828; font-weight: 600; }
+.success, .notice { color: #2a9d8f; font-weight: 600; }
+
+.stats-row { display: flex; gap: 1rem; margin-bottom: 1.5rem; }
+.stat-card, .funnel-cell {
+  background: white;
+  border-radius: 10px;
+  padding: 1rem 1.5rem;
+  text-align: center;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+}
+.stat-value { display: block; font-size: 1.6rem; font-weight: 700; }
+.stat-label { font-size: 0.85rem; color: #666; }
+
+.funnel-row { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+
+.job-list { list-style: none; padding: 0; }
+.job-list-item { margin-bottom: 0.75rem; }
+.job-list-item a { color: #1a1a2e; font-size: 1.05rem; text-decoration: none; }
+
+.applications-table { width: 100%; border-collapse: collapse; background: white; }
+.applications-table th, .applications-table td {
+  text-align: left;
+  padding: 0.6rem;
+  border-bottom: 1px solid #eee;
+}
+
+.apply-form { margin-top: 1rem; }

@@ -1,0 +1,31 @@
+import uuid
+from datetime import datetime
+from pydantic import BaseModel
+
+
+class ApplicationOut(BaseModel):
+    id: uuid.UUID
+    job_id: uuid.UUID
+    candidate_id: uuid.UUID
+    current_stage_id: uuid.UUID | None
+    # Note: the raw server-side file path is intentionally NOT exposed here
+    # (it's an internal detail and a minor info leak). Use
+    # GET /api/applications/{id}/cv to fetch the actual file.
+    cover_note: str | None
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class StageMoveRequest(BaseModel):
+    stage_id: uuid.UUID
+
+
+class PipelineStageOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    order: int
+
+    class Config:
+        from_attributes = True
