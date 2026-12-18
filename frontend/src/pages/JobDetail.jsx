@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api } from "../api/client";
+import { downloadCv } from "../api/downloadCv";
 
 export default function JobDetail() {
   const { jobId } = useParams();
@@ -8,6 +9,7 @@ export default function JobDetail() {
   const [applications, setApplications] = useState([]);
   const [stages, setStages] = useState([]);
   const [funnel, setFunnel] = useState([]);
+  const [error, setError] = useState("");
 
   async function loadAll() {
     const [jobRes, appsRes, stagesRes, funnelRes] = await Promise.all([
@@ -34,21 +36,13 @@ export default function JobDetail() {
 
   const stageName = (id) => stages.find((s) => s.id === id)?.name || "—";
 
-  // CVs are served from an authenticated endpoint (not a raw static path),
-  // so a plain <a href> won't carry the auth token. Fetch as a blob instead
-  // and trigger the download from that.
-  async function downloadCv(applicationId) {
-    const res = await api.get(`/api/applications/${applicationId}/cv`, { responseType: "blob" });
-    const contentDisposition = res.headers["content-disposition"] || "";
-    const match = contentDisposition.match(/filename="?([^"]+)"?/);
-    const filename = match ? match[1] : "cv";
-
-    const url = window.URL.createObjectURL(res.data);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    link.click();
-    window.URL.revokeObjectURL(url);
+  async function handleDownloadCv(applicationId) {
+    setError("");
+    try {
+      await downloadCv(applicationId);
+    } catch {
+      setError("Could not download the CV. Please try again.");
+    }
   }
 
   return (
@@ -75,6 +69,7 @@ export default function JobDetail() {
 
       <section>
         <h3>Candidates ({applications.length})</h3>
+        {error && <p className="error">{error}</p>}
         {applications.length === 0 && <p>No applications yet.</p>}
         <table className="applications-table">
           <thead>
@@ -91,7 +86,7 @@ export default function JobDetail() {
                 <td>{appItem.candidate_id.slice(0, 8)}…</td>
                 <td>{stageName(appItem.current_stage_id)}</td>
                 <td>
-                  <button type="button" onClick={() => downloadCv(appItem.id)}>
+                  <button type="button" onClick={() => handleDownloadCv(appItem.id)}>
                     Download CV
                   </button>
                 </td>
