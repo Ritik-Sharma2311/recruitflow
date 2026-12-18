@@ -20,14 +20,17 @@ from __future__ import annotations
 
 import io
 import logging
+import zipfile
 
 logger = logging.getLogger("file_validation")
+
+DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 # (magic bytes, offset) signatures for the file types we accept.
 _SIGNATURES: dict[str, list[bytes]] = {
     "application/pdf": [b"%PDF-"],
     # .docx / .xlsx / .pptx are all ZIP containers -> same signature
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [b"PK\x03\x04"],
+    DOCX_TYPE: [b"PK\x03\x04"],
     # legacy .doc (OLE Compound File)
     "application/msword": [b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"],
 }
@@ -50,6 +53,25 @@ def verify_file_signature(file_bytes: bytes, claimed_content_type: str) -> None:
         raise UnsafeFileError(
             "File content doesn't match its declared type (failed signature check). "
             "This usually means the file extension/type was spoofed."
+        )
+
+    # Every ZIP file starts with PK\x03\x04, so for .docx also confirm the
+    # archive is laid out like a Word document. Only the central directory
+    # is read -- nothing gets decompressed.
+    if claimed_content_type == DOCX_TYPE:
+        _verify_docx_structure(file_bytes)
+
+
+def _verify_docx_structure(file_bytes: bytes) -> None:
+    try:
+        with zipfile.ZipFile(io.BytesIO(file_bytes)) as archive:
+            names = set(archive.namelist())
+    except zipfile.BadZipFile as exc:
+        raise UnsafeFileError("File is not a valid Word (.docx) document.") from exc
+
+    if "[Content_Types].xml" not in names or "word/document.xml" not in names:
+        raise UnsafeFileError(
+            "File is a ZIP archive but not a Word (.docx) document."
         )
 
 
