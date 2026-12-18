@@ -24,6 +24,17 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 limiter = Limiter(key_func=get_remote_address)
 
 
+def _is_locked(locked_until: datetime | None) -> bool:
+    if locked_until is None:
+        return False
+    # Some drivers (e.g. SQLite) hand back naive datetimes even for
+    # timezone=True columns. Values are always stored in UTC, so treat a
+    # naive value as UTC instead of failing the comparison.
+    if locked_until.tzinfo is None:
+        locked_until = locked_until.replace(tzinfo=timezone.utc)
+    return locked_until > datetime.now(timezone.utc)
+
+
 @router.post("/signup", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 def signup(payload: UserCreate, db: Session = Depends(get_db)):
     existing = db.query(User).filter(User.email == payload.email).first()
@@ -55,7 +66,7 @@ def login(request: Request, payload: LoginRequest, db: Session = Depends(get_db)
         db.commit()
 
     # Account locked from previous failed attempts.
-    if user and user.locked_until and user.locked_until > datetime.now(timezone.utc):
+    if user and _is_locked(user.locked_until):
         log_attempt(False)
         raise HTTPException(
             status.HTTP_423_LOCKED,
