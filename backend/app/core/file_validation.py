@@ -9,11 +9,12 @@ Two layers here:
 1. Magic-byte / file-signature check -- reads the actual first bytes of the
    file and confirms they match a real PDF/DOC/DOCX, regardless of what the
    browser claimed. This alone blocks "virus.exe renamed to resume.pdf".
-2. Optional ClamAV scan (off by default; needs a clamd daemon reachable --
-   see docker-compose's `clamav` service) for actual virus/malware
-   signature detection inside otherwise well-formed files (e.g. a real PDF
-   or Word doc with an embedded exploit/macro payload). Magic-byte checking
-   alone can't catch that -- only a real antivirus engine can.
+2. Mandatory ClamAV scan (needs a clamd daemon reachable -- see
+   docker-compose's `clamav` service) for actual virus/malware signature
+   detection inside otherwise well-formed files (e.g. a real PDF or Word doc
+   with an embedded exploit/macro payload). Magic-byte checking alone can't
+   catch that -- only a real antivirus engine can. Every upload is scanned;
+   there is no switch to turn this off.
 """
 from __future__ import annotations
 
@@ -52,29 +53,24 @@ def verify_file_signature(file_bytes: bytes, claimed_content_type: str) -> None:
         )
 
 
-def scan_for_viruses(file_bytes: bytes, enabled: bool, host: str, port: int) -> None:
+def scan_for_viruses(file_bytes: bytes, host: str, port: int, timeout: float | None = None) -> None:
     """
-    Optional ClamAV scan via clamd. No-op if `enabled` is False (the default),
-    so this never breaks local dev setups that don't run ClamAV. In
-    production, set ENABLE_VIRUS_SCAN=true and run the `clamav` service from
-    docker-compose.yml.
+    Scan the file with ClamAV via clamd. Always runs -- every CV is scanned.
 
-    Raises UnsafeFileError if infected. If clamd is enabled but unreachable,
-    fails CLOSED (rejects the upload) rather than silently skipping the scan
-    -- a security control that's supposed to be on shouldn't fail open.
+    Fails CLOSED: the upload is only accepted when clamd explicitly reports
+    the stream as clean ("OK"). A virus hit, a clamd error (e.g. the file is
+    over clamd's StreamMaxLength), an unexpected reply, or an unreachable
+    scanner all reject the upload.
     """
-    if not enabled:
-        return
-
     try:
         import clamd
     except ImportError as exc:
         raise UnsafeFileError(
-            "Virus scanning is enabled but the 'clamd' package isn't installed."
+            "Virus scanning is required but the 'clamd' package isn't installed."
         ) from exc
 
     try:
-        cd = clamd.ClamdNetworkSocket(host=host, port=port)
+        cd = clamd.ClamdNetworkSocket(host=host, port=port, timeout=timeout)
         result = cd.instream(io.BytesIO(file_bytes))
     except Exception as exc:  # connection refused, timeout, etc.
         logger.error("ClamAV scan unavailable: %s", exc)
@@ -82,7 +78,22 @@ def scan_for_viruses(file_bytes: bytes, enabled: bool, host: str, port: int) -> 
             "Virus scanner is unreachable; rejecting upload as a precaution."
         ) from exc
 
-    status, signature = result.get("stream", (None, None))
+    status, signature = (result or {}).get("stream", (None, None))
+    if status == "OK":
+        return
     if status == "FOUND":
         logger.warning("Rejected infected upload: %s", signature)
         raise UnsafeFileError(f"File rejected: malware detected ({signature}).")
+
+    logger.error("ClamAV could not scan upload: status=%s detail=%s", status, signature)
+    raise UnsafeFileError("File could not be scanned for viruses; upload rejected.")
+
+
+def clamav_is_available(host: str, port: int, timeout: float | None = None) -> bool:
+    """Ping clamd. Used by the health check so a missing scanner is visible."""
+    try:
+        import clamd
+
+        return clamd.ClamdNetworkSocket(host=host, port=port, timeout=timeout).ping() == "PONG"
+    except Exception:
+        return False

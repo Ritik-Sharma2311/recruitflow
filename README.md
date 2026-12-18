@@ -80,12 +80,13 @@ uploads get real checks, not just a client-supplied label:
   `virus.exe` renamed to `resume.pdf` is rejected.
 - **Size cap** (5MB default) enforced while reading, so an oversized upload
   can't exhaust memory/disk first.
-- **Optional ClamAV virus scan** (`ENABLE_VIRUS_SCAN=true` in `.env` + the
-  `clamav` service in `docker-compose.yml`): scans file content for actual
-  malware signatures — catches a well-formed PDF/Word doc with an embedded
-  exploit/macro payload, which signature-checking alone can't. Off by
-  default locally (the virus DB download takes a few minutes on first
-  boot); strongly recommended before accepting real public uploads.
+- **Mandatory ClamAV virus scan** (the `clamav` service in
+  `docker-compose.yml`): every CV is scanned for actual malware signatures —
+  catches a well-formed PDF/Word doc with an embedded exploit/macro payload,
+  which signature-checking alone can't. It fails closed: an upload is only
+  accepted when ClamAV reports it clean, so an infected file, a scan error or
+  an unreachable scanner all reject it. `GET /health` reports whether ClamAV
+  is up.
 - **No static file serving**: CVs are never exposed at a guessable/public
   URL. They're served through `GET /api/applications/{id}/cv`, which checks
   the requester is either the recruiter who owns that job or the candidate
@@ -109,6 +110,8 @@ docker compose up --build
 - Backend: http://localhost:8000 (docs at `/docs`)
 - Frontend: http://localhost:5173
 - Postgres: localhost:5432
+- ClamAV: localhost:3310 (first boot takes a few minutes while it downloads
+  its virus database; the backend starts once ClamAV is healthy)
 
 ### Option B — manual
 
@@ -118,6 +121,9 @@ cd backend
 python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env   # point DATABASE_URL at your local Postgres
+# CV uploads need ClamAV. Easiest is to run just that container and set
+# CLAMD_HOST=localhost in .env:
+#   docker compose up -d clamav
 uvicorn app.main:app --reload
 
 # Frontend (separate terminal)

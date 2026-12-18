@@ -27,12 +27,12 @@ class Settings(BaseSettings):
     CV_UPLOAD_DIR: str = "uploads/cvs"
     MAX_CV_SIZE_MB: int = 5
 
-    # Virus scanning (ClamAV via clamd). Off by default so local dev doesn't
-    # need ClamAV running; turn on for any real deployment. See the `clamav`
-    # service in docker-compose.yml.
-    ENABLE_VIRUS_SCAN: bool = False
+    # Virus scanning (ClamAV via clamd). Mandatory: every CV upload is
+    # scanned and uploads are rejected if clamd can't be reached. See the
+    # `clamav` service in docker-compose.yml.
     CLAMD_HOST: str = "clamav"
     CLAMD_PORT: int = 3310
+    CLAMD_TIMEOUT_SECONDS: float = 30
 
 
 settings = Settings()

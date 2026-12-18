@@ -8,6 +8,7 @@ from app.api.jobs import router as jobs_router, templates_router
 from app.api.applications import router as applications_router
 from app.api.analytics import router as analytics_router
 from app.core.config import settings
+from app.core.file_validation import clamav_is_available
 from app.db.session import Base, engine
 from app import models  # noqa: F401  (ensures models are registered before create_all)
 
@@ -43,4 +44,10 @@ def on_startup():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": settings.PROJECT_NAME}
+    # CV uploads are rejected while ClamAV is down, so report it here.
+    clamav_ok = clamav_is_available(settings.CLAMD_HOST, settings.CLAMD_PORT, timeout=2)
+    return {
+        "status": "ok" if clamav_ok else "degraded",
+        "service": settings.PROJECT_NAME,
+        "clamav": "up" if clamav_ok else "down",
+    }

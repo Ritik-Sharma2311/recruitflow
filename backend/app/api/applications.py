@@ -51,10 +51,10 @@ def _save_cv(file: UploadFile, candidate_id: uuid.UUID) -> str:
     except UnsafeFileError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
-    # 2) Optional real virus/malware scan (ClamAV). Off by default locally;
-    #    see ENABLE_VIRUS_SCAN in .env / docker-compose's `clamav` service.
+    # 2) Mandatory virus/malware scan (ClamAV). Rejects the upload if the
+    #    file is infected or the scanner can't vouch for it.
     try:
-        scan_for_viruses(content, settings.ENABLE_VIRUS_SCAN, settings.CLAMD_HOST, settings.CLAMD_PORT)
+        scan_for_viruses(content, settings.CLAMD_HOST, settings.CLAMD_PORT, settings.CLAMD_TIMEOUT_SECONDS)
     except UnsafeFileError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
