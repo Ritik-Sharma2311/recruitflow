@@ -35,8 +35,10 @@ def _save_cv(file: UploadFile, candidate_id: uuid.UUID) -> str:
     if file.content_type not in ALLOWED_CV_TYPES:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "CV must be a PDF or Word document")
 
-    # Read fully into memory, capped at max size + 1 byte so an oversized
-    # upload can't exhaust memory/disk before we notice.
+    # Read at most max size + 1 byte so an oversized upload is never loaded
+    # fully into memory. (The web server has already spooled the raw upload
+    # to a temp file by this point; a hard request-size limit belongs in the
+    # reverse proxy, e.g. nginx client_max_body_size.)
     max_bytes = settings.MAX_CV_SIZE_MB * 1024 * 1024
     content = file.file.read(max_bytes + 1)
     if len(content) > max_bytes:
@@ -95,26 +97,34 @@ def apply_to_job(
 
     cv_path = _save_cv(cv, candidate.id)
 
-    application = Application(
-        job_id=job_id,
-        candidate_id=candidate.id,
-        current_stage_id=first_stage.id if first_stage else None,
-        cv_file_path=cv_path,
-        cover_note=cover_note,
-    )
-    db.add(application)
-    db.flush()
-
-    if first_stage:
-        db.add(
-            ApplicationStageHistory(
-                application_id=application.id,
-                stage_id=first_stage.id,
-                changed_by=candidate.id,
-            )
+    try:
+        application = Application(
+            job_id=job_id,
+            candidate_id=candidate.id,
+            current_stage_id=first_stage.id if first_stage else None,
+            cv_file_path=cv_path,
+            cover_note=cover_note,
         )
+        db.add(application)
+        db.flush()
 
-    db.commit()
+        if first_stage:
+            db.add(
+                ApplicationStageHistory(
+                    application_id=application.id,
+                    stage_id=first_stage.id,
+                    changed_by=candidate.id,
+                )
+            )
+
+        db.commit()
+    except Exception:
+        # Don't leave an orphaned CV on disk with no application pointing at it.
+        db.rollback()
+        if os.path.exists(cv_path):
+            os.remove(cv_path)
+        raise
+
     db.refresh(application)
     return application
 
