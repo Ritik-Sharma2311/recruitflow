@@ -22,6 +22,10 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Browsers hide most response headers from cross-origin JS unless they're
+    # exposed explicitly. The frontend reads Content-Disposition to get the
+    # downloaded CV's filename (with its .pdf/.docx extension).
+    expose_headers=["Content-Disposition"],
 )
 
 app.include_router(auth_router)
