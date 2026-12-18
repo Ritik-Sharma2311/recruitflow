@@ -132,6 +132,20 @@ npm install
 npm run dev
 ```
 
+### Running tests
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+pytest -q
+```
+
+The suite runs against a temporary SQLite database and a fake clamd client,
+so it needs neither Postgres nor ClamAV. It covers auth (lockout, rate
+limiting, login logging), jobs and templates, the full apply flow, every
+CV rejection path (spoofed type, fake .docx, oversized, infected, scan
+error, scanner down), CV download permissions, stage moves and analytics.
+
 Tables are auto-created on backend startup for development
 (`Base.metadata.create_all`). Switch to Alembic migrations before any real
 production deployment.
