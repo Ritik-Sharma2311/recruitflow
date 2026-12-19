@@ -7,6 +7,7 @@ export default function RecruiterDashboard() {
   const [overview, setOverview] = useState(null);
   const [form, setForm] = useState({ title: "", description: "", location: "", employment_type: "" });
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   async function loadJobs() {
     const { data } = await api.get("/api/jobs/mine");
@@ -30,8 +31,10 @@ export default function RecruiterDashboard() {
   async function handleCreateJob(e) {
     e.preventDefault();
     setError("");
+    setNotice("");
     try {
       await api.post("/api/jobs", form);
+      setNotice("Job posted ✅ It's being shared on LinkedIn automatically. Open the job to see the post.");
       setForm({ title: "", description: "", location: "", employment_type: "" });
       loadJobs();
       loadOverview();
@@ -81,6 +84,7 @@ export default function RecruiterDashboard() {
             />
           </label>
           {error && <p className="error">{error}</p>}
+          {notice && <p className="notice">{notice}</p>}
           <button type="submit">Post job</button>
         </form>
       </section>

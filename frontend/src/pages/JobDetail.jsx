@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api } from "../api/client";
 import { downloadCv } from "../api/downloadCv";
+import LinkedInPostCard from "../components/LinkedInPostCard";
 
 export default function JobDetail() {
   const { jobId } = useParams();
@@ -54,6 +55,8 @@ export default function JobDetail() {
           <p>{job.description}</p>
         </>
       )}
+
+      <LinkedInPostCard jobId={jobId} />
 
       <section>
         <h3>Pipeline funnel</h3>
