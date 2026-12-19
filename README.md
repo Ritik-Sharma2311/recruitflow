@@ -38,6 +38,7 @@ User (recruiter | candidate)
  ├─ JobTemplate (recruiter-owned, reusable job-post template)
  ├─ Job (posted by a recruiter, optionally from a template)
  │   ├─ PipelineStage (ordered checkpoints: Applied, Screening, ...)
+ │   ├─ LinkedInPost (auto-created post: text, status, LinkedIn post ID)
  │   └─ Application (candidate_id, cv_file_path, current_stage_id)
  │        └─ ApplicationStageHistory (audit trail of every stage move)
  └─ LoginAttempt (every login attempt, success or fail — brute-force detection)
@@ -53,8 +54,37 @@ User (recruiter | candidate)
 - `GET /api/applications/job/{job_id}/stages`
 - `PATCH /api/applications/{id}/stage` (move a candidate to a different checkpoint)
 - `GET /api/analytics/overview`, `GET /api/analytics/jobs/{job_id}/funnel`
+- `GET /api/jobs/{job_id}/linkedin`, `POST /api/jobs/{job_id}/linkedin/retry`
 
 Interactive API docs are auto-generated at `/docs` once the backend is running.
+
+## Automatic LinkedIn posting
+
+When a recruiter posts a job, RecruitFlow creates a LinkedIn post for it
+automatically. Nobody has to copy the job to LinkedIn by hand.
+
+- The post text follows a LinkedIn-style job-post layout: title and company,
+  location and employment type, description, skills and seniority from the
+  job template (if one was used), an "Apply here" link back to RecruitFlow,
+  and hashtags.
+- Publishing runs as a background task after the job is saved, so the
+  recruiter never waits on LinkedIn and a LinkedIn outage can't block job
+  creation. A failed post is marked `failed` with the error and can be
+  retried from the job page.
+- The job page shows a preview of the post with its live status.
+
+`LINKEDIN_MODE` in `backend/.env` picks how posts are published:
+
+| Mode | What happens |
+|---|---|
+| `mock` (default) | LinkedIn is simulated: the post gets a demo ID and nothing leaves the server. For development and demos. |
+| `api` | Posts to the company's LinkedIn page through LinkedIn's Posts API. Needs a LinkedIn developer app approved for organization posting, an access token with the `w_organization_social` scope (`LINKEDIN_ACCESS_TOKEN`) and the page's numeric ID (`LINKEDIN_ORGANIZATION_ID`). |
+| `off` | No LinkedIn posts. |
+
+`api` mode publishes a company-page feed post announcing the job. Native
+listings in LinkedIn's Jobs tab use LinkedIn's separate Job Posting API,
+which LinkedIn opens only to approved partners; the publisher is a single
+class, so that can be added once access is granted.
 
 ## Security notes (anti-malicious-login)
 
@@ -140,11 +170,13 @@ pip install -r requirements-dev.txt
 pytest -q
 ```
 
-The suite runs against a temporary SQLite database and a fake clamd client,
-so it needs neither Postgres nor ClamAV. It covers auth (lockout, rate
+The suite runs against a temporary SQLite database, a fake clamd client and
+LinkedIn's mock mode, so it needs neither Postgres, ClamAV nor LinkedIn. It covers auth (lockout, rate
 limiting, login logging), jobs and templates, the full apply flow, every
 CV rejection path (spoofed type, fake .docx, oversized, infected, scan
-error, scanner down), CV download permissions, stage moves and analytics.
+error, scanner down), CV download permissions, stage moves, analytics and
+LinkedIn auto-posting (including the real API publisher against a fake
+HTTP transport).
 
 Tables are auto-created on backend startup for development
 (`Base.metadata.create_all`). Switch to Alembic migrations before any real
