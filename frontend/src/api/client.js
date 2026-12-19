@@ -18,9 +18,11 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    if (error.response?.status === 401 && localStorage.getItem("token")) {
       localStorage.removeItem("token");
       localStorage.removeItem("role");
+      // Let AuthContext update React state so the UI returns to login.
+      window.dispatchEvent(new Event("auth:expired"));
     }
     return Promise.reject(error);
   }

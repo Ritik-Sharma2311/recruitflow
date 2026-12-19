@@ -1,7 +1,8 @@
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
+import { ToastProvider } from "./context/ToastContext";
+import Layout from "./components/Layout";
 import ProtectedRoute from "./components/ProtectedRoute";
-import NavBar from "./components/NavBar";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import RecruiterDashboard from "./pages/RecruiterDashboard";
@@ -17,51 +18,28 @@ function Home() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <NavBar />
-        <main>
+    <ToastProvider>
+      <AuthProvider>
+        <BrowserRouter>
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
 
-            <Route
-              path="/recruiter"
-              element={
-                <ProtectedRoute requiredRole="recruiter">
-                  <RecruiterDashboard />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/recruiter/jobs/:jobId"
-              element={
-                <ProtectedRoute requiredRole="recruiter">
-                  <JobDetail />
-                </ProtectedRoute>
-              }
-            />
+            <Route element={<ProtectedRoute requiredRole="recruiter"><Layout /></ProtectedRoute>}>
+              <Route path="/recruiter" element={<RecruiterDashboard />} />
+              <Route path="/recruiter/jobs/:jobId" element={<JobDetail />} />
+            </Route>
 
-            <Route
-              path="/jobs"
-              element={
-                <ProtectedRoute requiredRole="candidate">
-                  <CandidateJobs />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/my-applications"
-              element={
-                <ProtectedRoute requiredRole="candidate">
-                  <CandidateApplications />
-                </ProtectedRoute>
-              }
-            />
+            <Route element={<ProtectedRoute requiredRole="candidate"><Layout /></ProtectedRoute>}>
+              <Route path="/jobs" element={<CandidateJobs />} />
+              <Route path="/my-applications" element={<CandidateApplications />} />
+            </Route>
+
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
-        </main>
-      </BrowserRouter>
-    </AuthProvider>
+        </BrowserRouter>
+      </AuthProvider>
+    </ToastProvider>
   );
 }
