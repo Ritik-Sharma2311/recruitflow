@@ -1,113 +1,300 @@
-import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import { api } from "../api/client";
 import { downloadCv } from "../api/downloadCv";
+import Avatar from "../components/Avatar";
+import EmptyState from "../components/EmptyState";
+import Icon from "../components/Icon";
 import LinkedInPostCard from "../components/LinkedInPostCard";
+import Sheet from "../components/Sheet";
+import { useToast } from "../context/ToastContext";
+import { errorMessage, stageColor, timeAgo } from "../utils/format";
+
+function CandidateCard({ app, stages, onMove, onOpen, onDownload, dragging, setDragging }) {
+  return (
+    <div
+      className={`cand-card ${dragging === app.id ? "dragging" : ""}`}
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData("text/plain", app.id);
+        e.dataTransfer.effectAllowed = "move";
+        setDragging(app.id);
+      }}
+      onDragEnd={() => setDragging(null)}
+      onClick={() => onOpen(app)}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => e.key === "Enter" && onOpen(app)}
+    >
+      <div className="row">
+        <Avatar name={app.candidate_name} seed={app.candidate_email} size="sm" />
+        <div style={{ minWidth: 0 }}>
+          <div className="name">{app.candidate_name || "Candidate"}</div>
+          <div className="email">{app.candidate_email}</div>
+        </div>
+      </div>
+      <div className="cand-card-actions" onClick={(e) => e.stopPropagation()}>
+        <select
+          className="select"
+          value={app.current_stage_id || ""}
+          onChange={(e) => onMove(app, e.target.value)}
+          aria-label={`Move ${app.candidate_name}`}
+        >
+          {stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
+        <div className="row" style={{ gap: "0.25rem" }}>
+          <span className="faint small" title={new Date(app.created_at).toLocaleString()}>{timeAgo(app.created_at).replace(" ago", "")}</span>
+          <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={() => onDownload(app)} title="Download CV" aria-label="Download CV">
+            <Icon name="download" size={15} />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function JobDetail() {
   const { jobId } = useParams();
   const [job, setJob] = useState(null);
   const [applications, setApplications] = useState([]);
   const [stages, setStages] = useState([]);
-  const [funnel, setFunnel] = useState([]);
-  const [error, setError] = useState("");
-
-  async function loadAll() {
-    const [jobRes, appsRes, stagesRes, funnelRes] = await Promise.all([
-      api.get(`/api/jobs/${jobId}`),
-      api.get(`/api/applications/job/${jobId}`),
-      api.get(`/api/applications/job/${jobId}/stages`),
-      api.get(`/api/analytics/jobs/${jobId}/funnel`),
-    ]);
-    setJob(jobRes.data);
-    setApplications(appsRes.data);
-    setStages(stagesRes.data);
-    setFunnel(funnelRes.data.funnel || []);
-  }
+  const [loading, setLoading] = useState(true);
+  const [dragging, setDragging] = useState(null);
+  const [dropTarget, setDropTarget] = useState(null);
+  const [selected, setSelected] = useState(null);
+  const toast = useToast();
 
   useEffect(() => {
-    loadAll();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    async function load() {
+      const [jobRes, appsRes, stagesRes] = await Promise.all([
+        api.get(`/api/jobs/${jobId}`),
+        api.get(`/api/applications/job/${jobId}`),
+        api.get(`/api/applications/job/${jobId}/stages`),
+      ]);
+      setJob(jobRes.data);
+      setApplications(appsRes.data);
+      setStages(stagesRes.data);
+      setLoading(false);
+    }
+    load().catch(() => setLoading(false));
   }, [jobId]);
 
-  async function moveStage(applicationId, stageId) {
-    await api.patch(`/api/applications/${applicationId}/stage`, { stage_id: stageId });
-    loadAll();
-  }
+  const byStage = useMemo(() => {
+    const groups = Object.fromEntries(stages.map((s) => [s.id, []]));
+    applications.forEach((a) => groups[a.current_stage_id]?.push(a));
+    return groups;
+  }, [applications, stages]);
 
-  const stageName = (id) => stages.find((s) => s.id === id)?.name || "—";
+  const stageName = (id) => stages.find((s) => s.id === id)?.name;
 
-  async function handleDownloadCv(applicationId) {
-    setError("");
+  // Optimistic move: update the board first, roll back if the API refuses.
+  async function moveStage(app, stageId) {
+    if (!stageId || app.current_stage_id === stageId) return;
+    const previous = applications;
+    const name = stageName(stageId);
+    const moved = { ...app, current_stage_id: stageId, current_stage_name: name };
+    setApplications((list) => list.map((a) => (a.id === app.id ? moved : a)));
+    if (selected?.id === app.id) setSelected(moved);
     try {
-      await downloadCv(applicationId);
-    } catch {
-      setError("Could not download the CV. Please try again.");
+      await api.patch(`/api/applications/${app.id}/stage`, { stage_id: stageId });
+      toast.success(`Moved to ${name}`, app.candidate_name);
+    } catch (err) {
+      setApplications(previous);
+      if (selected?.id === app.id) setSelected(app);
+      toast.error("Couldn't move candidate", errorMessage(err));
     }
   }
 
-  return (
-    <div className="page">
-      {job && (
-        <>
-          <h2>{job.title}</h2>
-          <p>{job.location} · {job.employment_type || "—"} · {job.status}</p>
-          <p>{job.description}</p>
-        </>
-      )}
+  async function handleDownload(app) {
+    try {
+      await downloadCv(app.id);
+    } catch {
+      toast.error("Couldn't download the CV", "Please try again.");
+    }
+  }
 
-      <LinkedInPostCard jobId={jobId} />
+  function onDrop(e, stageId) {
+    e.preventDefault();
+    setDropTarget(null);
+    const app = applications.find((a) => a.id === e.dataTransfer.getData("text/plain"));
+    if (app) moveStage(app, stageId);
+  }
 
-      <section>
-        <h3>Pipeline funnel</h3>
-        <div className="funnel-row">
-          {funnel.map((f) => (
-            <div key={f.stage} className="funnel-cell">
-              <span className="stat-value">{f.count}</span>
-              <span className="stat-label">{f.stage}</span>
-            </div>
-          ))}
+  if (loading) {
+    return (
+      <div className="stack">
+        <div className="skeleton" style={{ height: 28, width: 280 }} />
+        <div className="skeleton" style={{ height: 18, width: 380 }} />
+        <div className="row" style={{ gap: "0.9rem", marginTop: "1.5rem" }}>
+          {[0, 1, 2, 3].map((i) => <div key={i} className="skeleton" style={{ height: 260, flex: "0 0 260px" }} />)}
         </div>
-      </section>
+      </div>
+    );
+  }
+  if (!job) return <EmptyState icon="alert" title="Job not found">It may have been removed.</EmptyState>;
 
-      <section>
-        <h3>Candidates ({applications.length})</h3>
-        {error && <p className="error">{error}</p>}
-        {applications.length === 0 && <p>No applications yet.</p>}
-        <table className="applications-table">
-          <thead>
-            <tr>
-              <th>Candidate ID</th>
-              <th>Current stage</th>
-              <th>CV</th>
-              <th>Move to</th>
-            </tr>
-          </thead>
-          <tbody>
-            {applications.map((appItem) => (
-              <tr key={appItem.id}>
-                <td>{appItem.candidate_id.slice(0, 8)}…</td>
-                <td>{stageName(appItem.current_stage_id)}</td>
-                <td>
-                  <button type="button" onClick={() => handleDownloadCv(appItem.id)}>
-                    Download CV
-                  </button>
-                </td>
-                <td>
-                  <select
-                    value={appItem.current_stage_id || ""}
-                    onChange={(e) => moveStage(appItem.id, e.target.value)}
-                  >
-                    {stages.map((s) => (
-                      <option key={s.id} value={s.id}>{s.name}</option>
-                    ))}
-                  </select>
-                </td>
-              </tr>
+  const total = applications.length;
+  const countIn = (name) => applications.filter((a) => a.current_stage_name?.toLowerCase() === name).length;
+
+  return (
+    <>
+      <Link to="/recruiter" className="back-link"><Icon name="arrowLeft" size={16} /> All jobs</Link>
+
+      <div className="page-header">
+        <div>
+          <div className="row wrap" style={{ marginBottom: "0.5rem" }}>
+            <span className={`pill pill-dot ${job.status === "open" ? "pill-success" : ""}`}>{job.status}</span>
+            <span className="faint small">Posted {timeAgo(job.created_at)}</span>
+          </div>
+          <h1>{job.title}</h1>
+          <div className="meta-row" style={{ marginTop: "0.5rem" }}>
+            <span><Icon name="pin" size={15} />{job.location || "Remote"}</span>
+            {job.employment_type && <span><Icon name="briefcase" size={15} />{job.employment_type}</span>}
+            <span><Icon name="users" size={15} />{total} applicant{total === 1 ? "" : "s"}</span>
+          </div>
+        </div>
+        <div className="row">
+          <div className="card" style={{ padding: "0.7rem 1.1rem", textAlign: "center" }}>
+            <div className="stat-value" style={{ fontSize: "1.4rem" }}>{countIn("interview")}</div>
+            <div className="stat-label">Interviewing</div>
+          </div>
+          <div className="card" style={{ padding: "0.7rem 1.1rem", textAlign: "center" }}>
+            <div className="stat-value" style={{ fontSize: "1.4rem", color: "var(--success)" }}>{countIn("hired")}</div>
+            <div className="stat-label">Hired</div>
+          </div>
+        </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: "1.5rem" }}>
+        <div className="card-header">
+          <div className="card-title">
+            <Icon name="kanban" />
+            <h3>Hiring pipeline</h3>
+          </div>
+          <span className="muted small">Drag candidates between stages</span>
+        </div>
+
+        {total === 0 ? (
+          <EmptyState icon="users" title="No applicants yet">
+            Candidates who apply will appear here in the first stage. Your LinkedIn post below helps get the word out.
+          </EmptyState>
+        ) : (
+          <div className="kanban">
+            {stages.map((stage) => (
+              <div
+                key={stage.id}
+                className={`kanban-col ${dropTarget === stage.id ? "drop-target" : ""}`}
+                style={{ "--stage-color": stageColor(stage.name) }}
+                onDragOver={(e) => { e.preventDefault(); setDropTarget(stage.id); }}
+                onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDropTarget(null); }}
+                onDrop={(e) => onDrop(e, stage.id)}
+              >
+                <div className="kanban-col-header">
+                  <h4>{stage.name}</h4>
+                  <span className="kanban-count">{byStage[stage.id]?.length || 0}</span>
+                </div>
+                {byStage[stage.id]?.length ? (
+                  byStage[stage.id].map((app) => (
+                    <CandidateCard
+                      key={app.id}
+                      app={app}
+                      stages={stages}
+                      onMove={moveStage}
+                      onOpen={setSelected}
+                      onDownload={handleDownload}
+                      dragging={dragging}
+                      setDragging={setDragging}
+                    />
+                  ))
+                ) : (
+                  <div className="kanban-empty">Drop a candidate here</div>
+                )}
+              </div>
             ))}
-          </tbody>
-        </table>
-      </section>
-    </div>
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-2">
+        <div className="card">
+          <div className="card-header">
+            <div className="card-title"><Icon name="trending" /><h3>Pipeline funnel</h3></div>
+            <span className="muted small">{total} total</span>
+          </div>
+          <div className="funnel">
+            {stages.map((s) => {
+              const count = byStage[s.id]?.length || 0;
+              const pct = total ? Math.round((count / total) * 100) : 0;
+              return (
+                <div key={s.id} className="funnel-row" style={{ "--stage-color": stageColor(s.name) }}>
+                  <span className="muted">{s.name}</span>
+                  <div className="funnel-track"><div className="funnel-bar" style={{ width: `${pct}%` }} /></div>
+                  <span className="funnel-num">{count} <span className="faint small">· {pct}%</span></span>
+                </div>
+              );
+            })}
+          </div>
+          <div style={{ marginTop: "1.25rem", paddingTop: "1rem", borderTop: "1px dashed var(--border)" }}>
+            <h3 style={{ marginBottom: "0.5rem" }}>About the role</h3>
+            <p className="muted small" style={{ whiteSpace: "pre-wrap" }}>{job.description}</p>
+          </div>
+        </div>
+
+        <LinkedInPostCard jobId={jobId} />
+      </div>
+
+      <Sheet
+        open={!!selected}
+        onClose={() => setSelected(null)}
+        variant="drawer"
+        title={selected?.candidate_name || "Candidate"}
+        subtitle={`Applied ${timeAgo(selected?.created_at)} for ${job.title}`}
+        footer={selected && (
+          <button type="button" className="btn btn-primary" onClick={() => handleDownload(selected)}>
+            <Icon name="download" size={16} /> Download CV
+          </button>
+        )}
+      >
+        {selected && (
+          <div className="stack" style={{ gap: "1.25rem" }}>
+            <div className="row" style={{ gap: "0.9rem" }}>
+              <Avatar name={selected.candidate_name} seed={selected.candidate_email} size="lg" />
+              <div>
+                <div style={{ fontWeight: 700, fontSize: "1.05rem" }}>{selected.candidate_name}</div>
+                <a href={`mailto:${selected.candidate_email}`} className="small row"><Icon name="mail" size={14} />{selected.candidate_email}</a>
+              </div>
+            </div>
+
+            <div>
+              <div className="field-label" style={{ marginBottom: "0.5rem" }}>Stage</div>
+              <div className="chips">
+                {stages.map((s) => (
+                  <button key={s.id} type="button"
+                    className={`chip ${selected.current_stage_id === s.id ? "active" : ""}`}
+                    style={selected.current_stage_id === s.id ? { background: stageColor(s.name), borderColor: stageColor(s.name) } : undefined}
+                    onClick={() => moveStage(selected, s.id)}>
+                    {s.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="field-label" style={{ marginBottom: "0.5rem" }}>Cover note</div>
+              <div className="card" style={{ background: "var(--surface-2)", padding: "1rem" }}>
+                <p className={selected.cover_note ? "" : "faint"} style={{ whiteSpace: "pre-wrap" }}>
+                  {selected.cover_note || "No cover note."}
+                </p>
+              </div>
+            </div>
+
+            <div className="security-note">
+              <Icon name="shield" size={18} />
+              <span>This CV passed the file-type check and a ClamAV virus scan before it was saved.</span>
+            </div>
+          </div>
+        )}
+      </Sheet>
+    </>
   );
 }

@@ -1,19 +1,23 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
+import { useToast } from "../context/ToastContext";
+import { errorMessage } from "../utils/format";
+import Icon from "./Icon";
 
-const STATUS_LABELS = {
-  pending: "⏳ Posting to LinkedIn…",
-  posted: "✅ Posted to LinkedIn",
-  failed: "❌ LinkedIn post failed",
+const STATUS = {
+  pending: { cls: "pill-warning", label: "Posting…" },
+  posted: { cls: "pill-success", label: "Posted" },
+  failed: { cls: "pill-danger", label: "Failed" },
 };
 
-// Shows the job's automatic LinkedIn post: a preview styled like a LinkedIn
-// feed post, its publishing status, and a retry button if it failed.
+// The job's automatic LinkedIn post: a preview styled like a LinkedIn feed
+// post, its publishing status, and a retry button if it failed.
 export default function LinkedInPostCard({ jobId }) {
   const [post, setPost] = useState(null);
   const [missing, setMissing] = useState(false);
-  const [error, setError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [retrying, setRetrying] = useState(false);
+  const toast = useToast();
 
   useEffect(() => {
     let timer;
@@ -39,60 +43,96 @@ export default function LinkedInPostCard({ jobId }) {
   }, [jobId, refreshKey]);
 
   async function retry() {
-    setError("");
+    setRetrying(true);
     try {
       const { data } = await api.post(`/api/jobs/${jobId}/linkedin/retry`);
       setPost(data);
       setRefreshKey((k) => k + 1); // restart polling until the retry settles
     } catch (err) {
-      setError(err.response?.data?.detail || "Retry failed.");
+      toast.error("Retry failed", errorMessage(err));
+    } finally {
+      setRetrying(false);
     }
   }
 
+  const header = (pill) => (
+    <div className="card-header">
+      <div className="card-title">
+        <span style={{ color: "var(--linkedin)", display: "flex" }}><Icon name="linkedin" /></span>
+        <h3>LinkedIn post</h3>
+      </div>
+      {pill}
+    </div>
+  );
+
   if (missing) {
     return (
-      <section className="card">
-        <h3>LinkedIn</h3>
-        <p className="muted">LinkedIn auto-posting was off when this job was created.</p>
-      </section>
+      <div className="card">
+        {header(null)}
+        <p className="muted small">LinkedIn auto-posting was turned off when this job was created.</p>
+      </div>
     );
   }
-  if (!post) return null;
+
+  if (!post) {
+    return (
+      <div className="card">
+        {header(null)}
+        <div className="skeleton" style={{ height: 180 }} />
+      </div>
+    );
+  }
 
   const company = post.company_name || "Your company";
+  const status = STATUS[post.status];
 
   return (
-    <section className="card">
-      <h3>LinkedIn</h3>
-      <p className={`li-status li-status-${post.status}`}>{STATUS_LABELS[post.status]}</p>
+    <div className="card">
+      {header(
+        <span className={`pill pill-dot ${status.cls}`}>
+          {post.status === "pending" && <span className="spinner" style={{ width: 10, height: 10, borderWidth: 1.5 }} />}
+          {status.label}
+        </span>,
+      )}
 
       <div className="li-post">
         <div className="li-header">
           <div className="li-avatar">{company.charAt(0).toUpperCase()}</div>
           <div>
             <strong>{company}</strong>
-            <span className="li-meta">Company page · {post.posted_at ? "Just now" : "Publishing"} · 🌐</span>
+            <div className="li-meta">Company page · {post.posted_at ? "Just now" : "Publishing"} · 🌐</div>
           </div>
         </div>
         <p className="li-text">{post.post_text}</p>
+        <div className="li-actions" aria-hidden="true">
+          <span>👍 Like</span><span>💬 Comment</span><span>🔁 Repost</span><span>✈️ Send</span>
+        </div>
       </div>
 
-      {post.post_url && (
-        <p><a href={post.post_url} target="_blank" rel="noreferrer">View on LinkedIn ↗</a></p>
-      )}
+      <div className="row wrap" style={{ marginTop: "1rem" }}>
+        {post.post_url && (
+          <a className="btn btn-secondary btn-sm" href={post.post_url} target="_blank" rel="noreferrer">
+            View on LinkedIn <Icon name="external" size={14} />
+          </a>
+        )}
+        {post.status === "failed" && (
+          <button type="button" className="btn btn-primary btn-sm" onClick={retry} disabled={retrying}>
+            {retrying ? <span className="spinner" /> : <><Icon name="refresh" size={14} /> Retry</>}
+          </button>
+        )}
+      </div>
+
       {post.status === "failed" && (
-        <>
-          <p className="error">{post.error}</p>
-          <button type="button" onClick={retry}>Retry LinkedIn post</button>
-        </>
+        <div className="alert alert-danger" style={{ marginTop: "0.75rem" }}>
+          <Icon name="alert" size={18} /><span>{post.error}</span>
+        </div>
       )}
-      {error && <p className="error">{error}</p>}
       {post.mode === "mock" && (
-        <p className="muted">
-          Demo mode: the LinkedIn post is simulated and nothing is sent to LinkedIn.
-          Set LINKEDIN_MODE=api with an approved LinkedIn app to publish for real.
+        <p className="faint small" style={{ marginTop: "0.9rem" }}>
+          Demo mode: the post is simulated and nothing is sent to LinkedIn. Set
+          LINKEDIN_MODE=api with an approved LinkedIn app to publish for real.
         </p>
       )}
-    </section>
+    </div>
   );
 }
