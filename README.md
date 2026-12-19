@@ -22,9 +22,25 @@ This maps directly to the original brief:
 > terms). It's a template a recruiter defines once — e.g. styled after a
 > typical LinkedIn job-post format — and reuses to create jobs faster.
 
+## UI highlights
+
+- **Drag-and-drop pipeline board**: each job's candidates sit in stage
+  columns (Applied → Screening → Interview → Offer → Hired/Rejected); drag a
+  card to move it. Moves update instantly and roll back if the server refuses.
+- **Recruiter dashboard**: stats, searchable job cards with applicant counts
+  and LinkedIn status, and a "Post a job" drawer with custom pipeline stages
+  and reusable templates.
+- **LinkedIn preview**: the auto-generated post shown as a LinkedIn-style
+  card with live publishing status.
+- **Candidate experience**: job search with filters, an apply modal with
+  drag-and-drop CV upload and clear security messages, and a stage progress
+  tracker for every application.
+- Light and dark themes, toast notifications, skeleton loading states, and a
+  responsive layout that works on phones.
+
 ## Tech stack
 
-- **Frontend**: React 18 + React Router, Vite, Axios
+- **Frontend**: React 18 + React Router, Vite, Axios, hand-written CSS design system (no UI library)
 - **Backend**: Python, FastAPI, SQLAlchemy 2.0
 - **Database**: PostgreSQL (psycopg3 driver)
 - **Auth**: JWT (python-jose), bcrypt password hashing (passlib)
