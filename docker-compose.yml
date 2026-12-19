@@ -1,4 +1,3 @@
-version: "3.9"
 
 services:
   db:
@@ -16,7 +15,7 @@ services:
   # upload while this is down. The first boot downloads the virus database,
   # which takes a few minutes, so the backend waits for it to be healthy.
   clamav:
-    image: clamav/clamav:1.3
+    image: clamav/clamav:1.4
     ports:
       - "3310:3310"
     volumes:
