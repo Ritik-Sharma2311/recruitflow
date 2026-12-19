@@ -421,7 +421,10 @@ button { font-family: inherit; }
   margin-left: auto; width: min(520px, 100vw); height: 100%; overflow-y: auto;
   background: var(--surface); border-left: 1px solid var(--border); box-shadow: var(--shadow-lg);
   animation: slideIn 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+  display: flex;
+  flex-direction: column;
 }
+.drawer .sheet-body { flex: 1; }
 @keyframes slideIn { from { transform: translateX(40px); opacity: 0; } }
 
 .sheet-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding: 1.4rem 1.5rem 1rem; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--surface); z-index: 1; }
@@ -496,11 +499,12 @@ button { font-family: inherit; }
 .auth-feature .ico { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: rgba(255, 255, 255, 0.18); }
 .auth-panel::before { content: ""; position: absolute; width: 420px; height: 420px; border-radius: 50%; right: -140px; bottom: -160px; background: rgba(255, 255, 255, 0.1); }
 .float-card {
-  position: absolute; right: 2.5rem; top: 38%; z-index: 1; width: 250px; padding: 0.9rem; border-radius: 14px;
+  position: absolute; right: 2.5rem; top: 9%; z-index: 1; width: 230px; padding: 0.9rem; border-radius: 14px;
   background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.28); backdrop-filter: blur(10px);
   font-size: 0.82rem; animation: float 5s ease-in-out infinite;
 }
-.float-card.two { top: auto; bottom: 18%; right: 6rem; animation-delay: -2.5s; }
+.float-card.two { top: auto; bottom: 9%; right: 4rem; animation-delay: -2.5s; }
+@media (max-width: 1280px) { .float-card { display: none; } }
 @keyframes float { 50% { transform: translateY(-10px); } }
 
 .auth-form-wrap { display: grid; place-items: center; padding: 2rem; background: var(--bg); }
