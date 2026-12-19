@@ -73,3 +73,13 @@ def test_protected_route_requires_token(client):
     assert client.get("/api/jobs/mine").status_code == 401
     bad = {"Authorization": "Bearer not-a-real-token"}
     assert client.get("/api/jobs/mine", headers=bad).status_code == 401
+
+
+def test_me_returns_current_user(client):
+    signup(client, "a@example.com", "recruiter")
+    token = login(client, "a@example.com").json()["access_token"]
+    res = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert res.status_code == 200
+    assert res.json()["email"] == "a@example.com"
+    assert res.json()["role"] == "recruiter"
+    assert client.get("/api/auth/me").status_code == 401
