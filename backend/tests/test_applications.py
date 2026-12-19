@@ -146,3 +146,16 @@ def test_other_recruiter_cannot_move_stage(client, recruiter, candidate, job):
     other = auth_header(client, "rec2@example.com", "recruiter")
     res = client.patch(f"/api/applications/{app_id}/stage", json={"stage_id": stage_id}, headers=other)
     assert res.status_code == 403
+
+
+def test_application_responses_include_readable_names(client, recruiter, candidate, job):
+    apply(client, candidate, job["id"])
+
+    for_recruiter = client.get(f"/api/applications/job/{job['id']}", headers=recruiter).json()[0]
+    assert for_recruiter["candidate_name"] == "cand"
+    assert for_recruiter["candidate_email"] == "cand@example.com"
+    assert for_recruiter["current_stage_name"] == "Applied"
+
+    for_candidate = client.get("/api/applications/me", headers=candidate).json()[0]
+    assert for_candidate["job_title"] == "Backend Engineer"
+    assert for_candidate["current_stage_name"] == "Applied"

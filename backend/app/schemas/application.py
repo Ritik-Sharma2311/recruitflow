@@ -13,6 +13,10 @@ class ApplicationOut(BaseModel):
     # GET /api/applications/{id}/cv to fetch the actual file.
     cover_note: str | None
     created_at: datetime
+    candidate_name: str | None = None
+    candidate_email: str | None = None
+    job_title: str | None = None
+    current_stage_name: str | None = None
 
     class Config:
         from_attributes = True

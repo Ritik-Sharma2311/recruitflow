@@ -39,6 +39,14 @@ class JobOut(BaseModel):
     employment_type: str | None
     status: JobStatus
     created_at: datetime
+    company_name: str | None = None
 
     class Config:
         from_attributes = True
+
+
+class RecruiterJobOut(JobOut):
+    """A recruiter's own jobs, with stats that aren't shown to candidates."""
+
+    application_count: int
+    linkedin_status: str | None = None

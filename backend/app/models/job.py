@@ -51,3 +51,17 @@ class Job(Base):
 
     applications = relationship("Application", back_populates="job")
     stages = relationship("PipelineStage", back_populates="job", order_by="PipelineStage.order")
+    linkedin_post = relationship("LinkedInPost", uselist=False)
+    recruiter = relationship("User")
+
+    @property
+    def application_count(self) -> int:
+        return len(self.applications)
+
+    @property
+    def linkedin_status(self) -> str | None:
+        return self.linkedin_post.status.value if self.linkedin_post else None
+
+    @property
+    def company_name(self) -> str | None:
+        return self.recruiter.company_name if self.recruiter else None

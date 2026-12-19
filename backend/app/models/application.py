@@ -33,6 +33,26 @@ class Application(Base):
     )
 
     job = relationship("Job", back_populates="applications")
+    candidate = relationship("User")
+    current_stage = relationship("PipelineStage")
+
+    # Read-only conveniences for API responses, so the UI can show names
+    # instead of raw IDs.
+    @property
+    def candidate_name(self) -> str | None:
+        return self.candidate.full_name if self.candidate else None
+
+    @property
+    def candidate_email(self) -> str | None:
+        return self.candidate.email if self.candidate else None
+
+    @property
+    def job_title(self) -> str | None:
+        return self.job.title if self.job else None
+
+    @property
+    def current_stage_name(self) -> str | None:
+        return self.current_stage.name if self.current_stage else None
 
 
 class ApplicationStageHistory(Base):

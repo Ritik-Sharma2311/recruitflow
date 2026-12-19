@@ -49,3 +49,16 @@ def test_open_jobs_and_my_jobs(client, recruiter, candidate, job):
     assert [j["id"] for j in client.get("/api/jobs").json()] == [job["id"]]
     assert [j["id"] for j in client.get("/api/jobs/mine", headers=recruiter).json()] == [job["id"]]
     assert client.get("/api/jobs/mine", headers=candidate).status_code == 403
+
+
+def test_job_lists_include_stats_for_recruiter_and_company_for_candidates(client, recruiter, candidate, job):
+    from .conftest import apply
+
+    apply(client, candidate, job["id"])
+    mine = client.get("/api/jobs/mine", headers=recruiter).json()[0]
+    assert mine["application_count"] == 1
+    assert mine["linkedin_status"] == "posted"
+
+    public = client.get("/api/jobs").json()[0]
+    assert "application_count" not in public  # recruiter-only stat
+    assert "company_name" in public

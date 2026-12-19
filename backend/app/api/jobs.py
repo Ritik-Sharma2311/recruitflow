@@ -6,7 +6,7 @@ LinkedIn job-post format -- and reuse it to spin up new postings fast).
 import uuid
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import require_recruiter
 from app.db.session import get_db
@@ -14,7 +14,7 @@ from app.models.job import Job, JobStatus, JobTemplate
 from app.models.linkedin import LinkedInPost, LinkedInPostStatus
 from app.models.pipeline import DEFAULT_STAGES, PipelineStage
 from app.models.user import User
-from app.schemas.job import JobCreate, JobOut, JobTemplateCreate, JobTemplateOut
+from app.schemas.job import JobCreate, JobOut, JobTemplateCreate, JobTemplateOut, RecruiterJobOut
 from app.schemas.linkedin import LinkedInPostOut
 from app.services import linkedin
 
@@ -92,12 +92,24 @@ def create_job(
 @router.get("", response_model=list[JobOut])
 def list_open_jobs(db: Session = Depends(get_db)):
     """Public-ish listing (candidates browse open jobs)."""
-    return db.query(Job).filter(Job.status == JobStatus.OPEN).all()
+    return (
+        db.query(Job)
+        .options(selectinload(Job.recruiter))
+        .filter(Job.status == JobStatus.OPEN)
+        .order_by(Job.created_at.desc())
+        .all()
+    )
 
 
-@router.get("/mine", response_model=list[JobOut])
+@router.get("/mine", response_model=list[RecruiterJobOut])
 def list_my_jobs(recruiter: User = Depends(require_recruiter), db: Session = Depends(get_db)):
-    return db.query(Job).filter(Job.recruiter_id == recruiter.id).all()
+    return (
+        db.query(Job)
+        .options(selectinload(Job.applications), selectinload(Job.linkedin_post))
+        .filter(Job.recruiter_id == recruiter.id)
+        .order_by(Job.created_at.desc())
+        .all()
+    )
 
 
 @router.get("/{job_id}", response_model=JobOut)

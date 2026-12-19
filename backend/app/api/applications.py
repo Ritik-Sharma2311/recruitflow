@@ -7,7 +7,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import get_current_user, require_candidate, require_recruiter
 from app.core.config import settings
@@ -131,7 +131,13 @@ def apply_to_job(
 
 @router.get("/me", response_model=list[ApplicationOut])
 def my_applications(candidate: User = Depends(require_candidate), db: Session = Depends(get_db)):
-    return db.query(Application).filter(Application.candidate_id == candidate.id).all()
+    return (
+        db.query(Application)
+        .options(selectinload(Application.job), selectinload(Application.current_stage))
+        .filter(Application.candidate_id == candidate.id)
+        .order_by(Application.created_at.desc())
+        .all()
+    )
 
 
 @router.get("/job/{job_id}", response_model=list[ApplicationOut])
@@ -143,7 +149,13 @@ def applications_for_job(
     job = db.query(Job).filter(Job.id == job_id, Job.recruiter_id == recruiter.id).first()
     if not job:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Job not found")
-    return db.query(Application).filter(Application.job_id == job_id).all()
+    return (
+        db.query(Application)
+        .options(selectinload(Application.candidate), selectinload(Application.current_stage))
+        .filter(Application.job_id == job_id)
+        .order_by(Application.created_at.desc())
+        .all()
+    )
 
 
 @router.get("/job/{job_id}/stages", response_model=list[PipelineStageOut])
