@@ -5,15 +5,18 @@ LinkedIn job-post format -- and reuse it to spin up new postings fast).
 """
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_recruiter
 from app.db.session import get_db
 from app.models.job import Job, JobStatus, JobTemplate
+from app.models.linkedin import LinkedInPost, LinkedInPostStatus
 from app.models.pipeline import DEFAULT_STAGES, PipelineStage
 from app.models.user import User
 from app.schemas.job import JobCreate, JobOut, JobTemplateCreate, JobTemplateOut
+from app.schemas.linkedin import LinkedInPostOut
+from app.services import linkedin
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 templates_router = APIRouter(prefix="/api/job-templates", tags=["job-templates"])
@@ -40,6 +43,7 @@ def list_templates(recruiter: User = Depends(require_recruiter), db: Session = D
 @router.post("", response_model=JobOut, status_code=status.HTTP_201_CREATED)
 def create_job(
     payload: JobCreate,
+    background_tasks: BackgroundTasks,
     recruiter: User = Depends(require_recruiter),
     db: Session = Depends(get_db),
 ):
@@ -71,8 +75,17 @@ def create_job(
     for i, name in enumerate(stage_names):
         db.add(PipelineStage(job_id=job.id, name=name, order=i))
 
+    # Auto-post to LinkedIn: the pending post is saved with the job, then
+    # published after the response is sent so the recruiter never waits on
+    # LinkedIn (and a LinkedIn outage can't block job creation).
+    if linkedin.linkedin_enabled():
+        linkedin.create_pending_post(db, job, recruiter.company_name)
+
     db.commit()
     db.refresh(job)
+
+    if linkedin.linkedin_enabled():
+        background_tasks.add_task(linkedin.publish_job_post, job.id)
     return job
 
 
@@ -93,3 +106,46 @@ def get_job(job_id: uuid.UUID, db: Session = Depends(get_db)):
     if not job:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Job not found")
     return job
+
+
+def _own_job_post(job_id: uuid.UUID, recruiter: User, db: Session) -> LinkedInPost:
+    job = db.query(Job).filter(Job.id == job_id, Job.recruiter_id == recruiter.id).first()
+    if not job:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Job not found")
+    post = db.query(LinkedInPost).filter(LinkedInPost.job_id == job_id).first()
+    if not post:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "This job has no LinkedIn post")
+    return post
+
+
+def _post_out(post: LinkedInPost, recruiter: User) -> LinkedInPostOut:
+    out = LinkedInPostOut.model_validate(post)
+    out.company_name = recruiter.company_name
+    return out
+
+
+@router.get("/{job_id}/linkedin", response_model=LinkedInPostOut)
+def get_linkedin_post(
+    job_id: uuid.UUID,
+    recruiter: User = Depends(require_recruiter),
+    db: Session = Depends(get_db),
+):
+    return _post_out(_own_job_post(job_id, recruiter, db), recruiter)
+
+
+@router.post("/{job_id}/linkedin/retry", response_model=LinkedInPostOut)
+def retry_linkedin_post(
+    job_id: uuid.UUID,
+    background_tasks: BackgroundTasks,
+    recruiter: User = Depends(require_recruiter),
+    db: Session = Depends(get_db),
+):
+    post = _own_job_post(job_id, recruiter, db)
+    if post.status != LinkedInPostStatus.FAILED:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Only a failed post can be retried")
+    post.status = LinkedInPostStatus.PENDING
+    post.error = None
+    db.commit()
+    db.refresh(post)
+    background_tasks.add_task(linkedin.publish_job_post, job_id)
+    return _post_out(post, recruiter)

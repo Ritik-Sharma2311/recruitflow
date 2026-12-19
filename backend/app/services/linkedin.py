@@ -31,7 +31,6 @@ from app.core.config import settings
 from app.db.session import SessionLocal
 from app.models.job import Job, JobTemplate
 from app.models.linkedin import LinkedInPost, LinkedInPostStatus
-from app.models.user import User
 
 logger = logging.getLogger("linkedin")
 
@@ -214,7 +213,3 @@ def publish_job_post(job_id: uuid.UUID) -> None:
     finally:
         db.close()
 
-
-def company_name_for(db, job: Job) -> str | None:
-    recruiter = db.get(User, job.recruiter_id)
-    return recruiter.company_name if recruiter else None
