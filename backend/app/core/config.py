@@ -34,5 +34,16 @@ class Settings(BaseSettings):
     CLAMD_PORT: int = 3310
     CLAMD_TIMEOUT_SECONDS: float = 30
 
+    # Automatic LinkedIn posting for new jobs (see app/services/linkedin.py).
+    # "mock" simulates LinkedIn (default, safe for dev/demo), "api" posts to
+    # the company page for real, "off" disables it.
+    LINKEDIN_MODE: str = "mock"
+    LINKEDIN_ACCESS_TOKEN: str = ""
+    LINKEDIN_ORGANIZATION_ID: str = ""
+    LINKEDIN_API_VERSION: str = "202501"
+    LINKEDIN_MOCK_DELAY_SECONDS: float = 1.5
+    # Public URL of the frontend, used for the "Apply here" link in posts.
+    PUBLIC_APP_URL: str = "http://localhost:5173"
+
 
 settings = Settings()
