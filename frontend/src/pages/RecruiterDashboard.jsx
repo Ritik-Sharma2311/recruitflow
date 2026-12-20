@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import EmptyState from "../components/EmptyState";
 import Icon from "../components/Icon";
@@ -25,43 +25,54 @@ function StatCard({ icon, tone, value, label }) {
   );
 }
 
-function JobCard({ job }) {
-  const li = LINKEDIN_PILL[job.linkedin_status];
+function JobsTable({ jobs }) {
+  const navigate = useNavigate();
   return (
-    <Link to={`/recruiter/jobs/${job.id}`} className="card job-card">
-      <div className="row-between">
-        <span className={`pill pill-dot ${job.status === "open" ? "pill-success" : ""}`}>{job.status}</span>
-        {li && <span className={`pill ${li.cls}`}><Icon name="linkedin" size={12} /> {li.label}</span>}
+    <div className="card table-card">
+      <div className="table-scroll">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>Job</th>
+              <th className="num">Applicants</th>
+              <th>LinkedIn</th>
+              <th>Status</th>
+              <th>Posted</th>
+              <th aria-label="Open" />
+            </tr>
+          </thead>
+          <tbody>
+            {jobs.map((job) => {
+              const li = LINKEDIN_PILL[job.linkedin_status];
+              return (
+                <tr key={job.id} onClick={() => navigate(`/recruiter/jobs/${job.id}`)}>
+                  <td>
+                    <Link to={`/recruiter/jobs/${job.id}`} className="table-title" onClick={(e) => e.stopPropagation()}>
+                      {job.title}
+                    </Link>
+                    <div className="muted small">
+                      {job.location || "Remote"}{job.employment_type ? ` · ${job.employment_type}` : ""}
+                    </div>
+                  </td>
+                  <td className="num">{job.application_count}</td>
+                  <td>{li ? <span className={`pill ${li.cls}`}>{li.label}</span> : <span className="faint">—</span>}</td>
+                  <td><span className={`pill pill-dot ${job.status === "open" ? "pill-success" : ""}`}>{job.status}</span></td>
+                  <td className="muted nowrap">{timeAgo(job.created_at)}</td>
+                  <td className="chev"><Icon name="chevronRight" size={16} /></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
-      <div>
-        <h3>{job.title}</h3>
-        <div className="meta-row" style={{ marginTop: "0.45rem" }}>
-          <span><Icon name="pin" size={14} />{job.location || "Remote"}</span>
-          {job.employment_type && <span><Icon name="briefcase" size={14} />{job.employment_type}</span>}
-        </div>
-      </div>
-      <p className="desc">{job.description}</p>
-      <div className="job-card-footer">
-        <span className="row small" style={{ fontWeight: 650 }}>
-          <Icon name="users" size={16} />
-          {job.application_count} applicant{job.application_count === 1 ? "" : "s"}
-        </span>
-        <span className="faint small row"><Icon name="clock" size={13} />{timeAgo(job.created_at)}</span>
-      </div>
-    </Link>
+    </div>
   );
 }
 
 function SkeletonGrid() {
   return (
-    <div className="grid grid-3">
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="card stack">
-          <div className="skeleton" style={{ height: 18, width: "40%" }} />
-          <div className="skeleton" style={{ height: 22, width: "75%" }} />
-          <div className="skeleton" style={{ height: 60 }} />
-        </div>
-      ))}
+    <div className="card stack">
+      {[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 40 }} />)}
     </div>
   );
 }
@@ -162,9 +173,7 @@ export default function RecruiterDashboard() {
       ) : visible.length === 0 ? (
         <div className="card"><EmptyState icon="search" title="No matching jobs">Try a different search.</EmptyState></div>
       ) : (
-        <div className="grid grid-3">
-          {visible.map((job) => <JobCard key={job.id} job={job} />)}
-        </div>
+        <JobsTable jobs={visible} />
       )}
 
       <PostJobDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} onCreated={loadJobs} />

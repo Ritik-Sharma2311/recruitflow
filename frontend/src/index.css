@@ -245,14 +245,10 @@ button { font-family: inherit; }
 .grid-2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 
 .stat-card { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 0.9rem; }
-.stat-icon { width: 38px; height: 38px; border-radius: 8px; display: grid; place-items: center; }
+.stat-icon { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; background: var(--surface-3); color: var(--text-muted); }
 .stat-value { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1; }
 .stat-label { color: var(--text-muted); font-size: 0.86rem; font-weight: 550; margin-top: 0.3rem; }
 
-.tone-primary { color: var(--primary); } .tone-primary .stat-icon { background: var(--primary-soft); }
-.tone-success { color: var(--success); } .tone-success .stat-icon { background: var(--success-soft); }
-.tone-warning { color: var(--warning); } .tone-warning .stat-icon { background: var(--warning-soft); }
-.tone-info { color: var(--info); } .tone-info .stat-icon { background: var(--info-soft); }
 .stat-card .stat-value, .stat-card .stat-label { color: var(--text); }
 .stat-card .stat-label { color: var(--text-muted); }
 
@@ -277,11 +273,11 @@ button { font-family: inherit; }
 
 .avatar {
   width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0;
-  display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 0.82rem; letter-spacing: 0.02em;
+  display: grid; place-items: center; background: #e2e8f0; color: #334155; font-weight: 600; font-size: 0.8rem; letter-spacing: 0.02em;
 }
 .avatar-sm { width: 28px; height: 28px; font-size: 0.7rem; }
 .avatar-lg { width: 52px; height: 52px; font-size: 1.05rem; }
-.avatar-square { border-radius: 12px; }
+.avatar-square { border-radius: 8px; }
 
 /* ----------------------------------------------------------- job cards -- */
 
@@ -308,6 +304,40 @@ button { font-family: inherit; }
 .hero-search .input { height: 48px; padding-left: 2.6rem; font-size: 0.98rem; background: var(--surface-2); }
 .hero-search svg { left: 0.95rem !important; }
 
+/* -------------------------------------------------------- tables/lists -- */
+
+.table-card { padding: 0; overflow: hidden; }
+.table-scroll { overflow-x: auto; }
+.data-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.data-table th {
+  text-align: left; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--text-muted); background: var(--surface-2); padding: 0.7rem 1.25rem; border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.data-table td { padding: 0.9rem 1.25rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.data-table tbody tr:last-child td { border-bottom: none; }
+.data-table tbody tr { cursor: pointer; transition: background 0.12s; }
+.data-table tbody tr:hover { background: var(--surface-2); }
+.data-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.data-table td.num { font-weight: 600; }
+.data-table .nowrap { white-space: nowrap; }
+.data-table .chev { width: 1%; color: var(--text-faint); }
+.table-title { font-weight: 600; color: var(--text); }
+.table-title:hover { color: var(--primary); }
+
+.list-card { padding: 0; }
+.job-row { display: flex; align-items: center; gap: 1.5rem; padding: 1.15rem 1.5rem; border-bottom: 1px solid var(--border); }
+.job-row:last-child { border-bottom: none; }
+.job-row:hover { background: var(--surface-2); }
+.job-row-main { flex: 1; min-width: 0; }
+.job-row h3 { font-size: 1rem; font-weight: 600; color: var(--primary); margin-bottom: 0.35rem; }
+.job-row .desc {
+  color: var(--text-muted); font-size: 0.88rem; margin-top: 0.45rem;
+  display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden;
+}
+.job-row-action { flex-shrink: 0; }
+@media (max-width: 640px) { .job-row { flex-direction: column; align-items: flex-start; gap: 0.75rem; } }
+
 /* -------------------------------------------------------------- kanban -- */
 
 .kanban { display: flex; gap: 0.9rem; overflow-x: auto; padding-bottom: 0.75rem; scroll-snap-type: x proximity; }
@@ -319,7 +349,6 @@ button { font-family: inherit; }
   display: flex; flex-direction: column; gap: 0.6rem;
   background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 0.75rem; min-height: 260px; transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
-  border-top: 3px solid var(--stage-color, var(--primary));
 }
 .kanban-col.drop-target { background: color-mix(in srgb, var(--stage-color, var(--primary)) 10%, var(--surface-2)); border-color: var(--stage-color, var(--primary)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--stage-color) 20%, transparent); }
 .kanban-col-header { display: flex; align-items: center; justify-content: space-between; padding: 0.15rem 0.2rem 0.35rem; }
@@ -454,18 +483,9 @@ button { font-family: inherit; }
 .auth-features { display: flex; flex-direction: column; gap: 0.8rem; margin-top: 2rem; }
 .auth-feature { display: flex; align-items: center; gap: 0.75rem; font-weight: 550; }
 .auth-feature .ico { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; background: rgba(255, 255, 255, 0.08); color: #a5b4fc; }
-.float-card {
-  position: absolute; right: 2.5rem; top: 9%; z-index: 1; width: 240px; padding: 0.85rem 1rem; border-radius: 10px;
-  background: #ffffff; color: #0f172a; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
-  font-size: 0.82rem; line-height: 1.45;
-}
-.float-card svg { color: var(--success); }
-.float-card.two { top: auto; bottom: 9%; right: 4rem; }
-@media (max-width: 1280px) { .float-card { display: none; } }
-
 .auth-form-wrap { display: grid; place-items: center; padding: 2rem; background: var(--bg); }
 .auth-form { width: min(420px, 100%); }
-.auth-form h2 { font-size: 1.7rem; font-weight: 750; }
+.auth-form h2 { font-size: 1.6rem; font-weight: 700; }
 .auth-form .sub { color: var(--text-muted); margin: 0.4rem 0 1.75rem; }
 
 .role-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1.25rem; }

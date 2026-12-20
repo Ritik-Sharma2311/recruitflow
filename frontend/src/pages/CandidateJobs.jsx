@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api/client";
 import ApplyModal from "../components/ApplyModal";
-import Avatar from "../components/Avatar";
 import EmptyState from "../components/EmptyState";
 import Icon from "../components/Icon";
 import { timeAgo } from "../utils/format";
@@ -39,31 +38,33 @@ export default function CandidateJobs() {
 
   return (
     <>
-      <section className="hero">
-        <h1>Find your next role</h1>
-        <p>{jobs ? `${jobs.length} open position${jobs.length === 1 ? "" : "s"}` : "Loading open positions"} from companies hiring now.</p>
-        <div className="hero-search input-icon">
-          <Icon name="search" size={18} />
-          <input className="input" value={query} onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by title, company, location or skill…" aria-label="Search jobs" />
+      <div className="page-header">
+        <div>
+          <h1>Open positions</h1>
+          <p className="muted">{jobs ? `${jobs.length} open position${jobs.length === 1 ? "" : "s"}` : "Loading open positions"}</p>
         </div>
-      </section>
+      </div>
 
-      {types.length > 1 && (
-        <div className="toolbar">
+      <div className="toolbar">
+        <div className="input-icon">
+          <Icon name="search" size={16} />
+          <input className="input" value={query} onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search by title, company, location or skill" aria-label="Search jobs" />
+        </div>
+        {types.length > 1 && (
           <div className="chips">
             {types.map((t) => (
               <button key={t} type="button" className={`chip ${type === t ? "active" : ""}`} onClick={() => setType(t)}>{t}</button>
             ))}
           </div>
-          <span className="spacer" />
-          <span className="muted small">{visible.length} result{visible.length === 1 ? "" : "s"}</span>
-        </div>
-      )}
+        )}
+        <span className="spacer" />
+        <span className="muted small">{visible.length} result{visible.length === 1 ? "" : "s"}</span>
+      </div>
 
       {jobs === null ? (
-        <div className="grid grid-3">
-          {[0, 1, 2].map((i) => <div key={i} className="card"><div className="skeleton" style={{ height: 170 }} /></div>)}
+        <div className="card stack">
+          {[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 64 }} />)}
         </div>
       ) : visible.length === 0 ? (
         <div className="card">
@@ -72,31 +73,26 @@ export default function CandidateJobs() {
           </EmptyState>
         </div>
       ) : (
-        <div className="grid grid-3">
+        <div className="card list-card">
           {visible.map((job) => {
             const applied = appliedIds.has(job.id);
             return (
-              <article key={job.id} className="card job-card" style={{ cursor: "default" }}>
-                <div className="row" style={{ gap: "0.75rem" }}>
-                  <Avatar name={job.company_name || job.title} square />
-                  <div style={{ minWidth: 0 }}>
-                    <h3>{job.title}</h3>
-                    <div className="muted small">{job.company_name || "Hiring company"}</div>
+              <article key={job.id} className="job-row">
+                <div className="job-row-main">
+                  <h3>{job.title}</h3>
+                  <div className="meta-row">
+                    <span><Icon name="building" size={14} />{job.company_name || "Hiring company"}</span>
+                    <span><Icon name="pin" size={14} />{job.location || "Remote"}</span>
+                    {job.employment_type && <span><Icon name="briefcase" size={14} />{job.employment_type}</span>}
+                    <span><Icon name="clock" size={14} />{timeAgo(job.created_at)}</span>
                   </div>
+                  <p className="desc">{job.description}</p>
                 </div>
-                <div className="meta-row">
-                  <span><Icon name="pin" size={14} />{job.location || "Remote"}</span>
-                  {job.employment_type && <span><Icon name="briefcase" size={14} />{job.employment_type}</span>}
-                </div>
-                <p className="desc">{job.description}</p>
-                <div className="job-card-footer">
-                  <span className="faint small row"><Icon name="clock" size={13} />{timeAgo(job.created_at)}</span>
+                <div className="job-row-action">
                   {applied ? (
                     <span className="pill pill-success"><Icon name="check" size={13} /> Applied</span>
                   ) : (
-                    <button type="button" className="btn btn-primary btn-sm" onClick={() => setApplyingTo(job)}>
-                      Apply now <Icon name="arrowRight" size={14} />
-                    </button>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={() => setApplyingTo(job)}>Apply</button>
                   )}
                 </div>
               </article>
