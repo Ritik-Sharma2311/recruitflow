@@ -35,18 +35,6 @@ export default function AuthShell({ children }) {
 
         <p style={{ opacity: 0.75, fontSize: "0.85rem" }}>Built for recruiters and the people they hire.</p>
 
-        <div className="float-card" aria-hidden="true">
-          <div className="row" style={{ marginBottom: "0.4rem" }}>
-            <Icon name="checkCircle" size={16} /> <strong>Moved to Interview</strong>
-          </div>
-          Priya S. · Backend Engineer
-        </div>
-        <div className="float-card two" aria-hidden="true">
-          <div className="row" style={{ marginBottom: "0.4rem" }}>
-            <Icon name="shield" size={16} /> <strong>CV scanned: clean</strong>
-          </div>
-          resume.pdf · 182 KB
-        </div>
       </section>
 
       <section className="auth-form-wrap">{children}</section>

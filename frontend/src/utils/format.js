@@ -40,16 +40,16 @@ export function greeting() {
 }
 
 const STAGE_COLORS = {
-  applied: "#64748b",
-  screening: "#8b5cf6",
-  interview: "#d97706",
-  offer: "#0891b2",
-  hired: "#0f9f7a",
-  rejected: "#e0445a",
+  applied: "#94a3b8",
+  screening: "#64748b",
+  interview: "#4338ca",
+  offer: "#4338ca",
+  hired: "#047857",
+  rejected: "#b91c1c",
 };
 
 export function stageColor(name = "") {
-  return STAGE_COLORS[name.toLowerCase()] || "#5b4cf0";
+  return STAGE_COLORS[name.toLowerCase()] || "#64748b";
 }
 
 export function errorMessage(err, fallback = "Something went wrong.") {
