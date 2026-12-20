@@ -47,6 +47,20 @@ logger = logging.getLogger("linkedin")
 LINKEDIN_POSTS_URL = "https://api.linkedin.com/rest/posts"
 LINKEDIN_USERINFO_URL = "https://api.linkedin.com/v2/userinfo"
 PERSON_VISIBILITIES = ("CONNECTIONS", "PUBLIC")
+# How many older monthly versions to try if LinkedIn says one isn't active.
+VERSION_FALLBACKS = 3
+
+
+def _months_back(yyyymm: str, months: int) -> str:
+    year, month = int(yyyymm[:4]), int(yyyymm[4:6])
+    index = year * 12 + (month - 1) - months
+    return f"{index // 12:04d}{index % 12 + 1:02d}"
+
+
+def default_api_version(today: datetime | None = None) -> str:
+    """A recent LinkedIn API version: two months back, so it's surely released."""
+    today = today or datetime.now(timezone.utc)
+    return _months_back(f"{today.year:04d}{today.month:02d}", 2)
 MAX_DESCRIPTION_CHARS = 1200
 
 
@@ -127,7 +141,7 @@ def escape_little_text(text: str) -> str:
 class LinkedInApiPublisher:
     mode = "api"
 
-    def __init__(self, access_token: str, organization_id: str = "", api_version: str = "202501",
+    def __init__(self, access_token: str, organization_id: str = "", api_version: str = "",
                  client: httpx.Client | None = None, author_type: str = "organization",
                  visibility: str = "CONNECTIONS", person_id: str | None = None):
         author_type = (author_type or "organization").lower()
@@ -145,7 +159,7 @@ class LinkedInApiPublisher:
 
         self.access_token = access_token
         self.organization_id = organization_id
-        self.api_version = api_version
+        self.api_version = api_version or default_api_version()
         self.author_type = author_type
         # Company-page posts can only be public.
         self.visibility = visibility if author_type == "person" else "PUBLIC"
@@ -182,16 +196,22 @@ class LinkedInApiPublisher:
             "lifecycleState": "PUBLISHED",
             "isReshareDisabledByAuthor": False,
         }
-        headers = {
-            "Authorization": f"Bearer {self.access_token}",
-            "LinkedIn-Version": self.api_version,
-            "X-Restli-Protocol-Version": "2.0.0",
-            "Content-Type": "application/json",
-        }
-        try:
-            res = self.client.post(LINKEDIN_POSTS_URL, json=body, headers=headers)
-        except httpx.HTTPError as exc:
-            raise LinkedInPublishError(f"Could not reach LinkedIn: {exc}") from exc
+        # If LinkedIn has retired (or not yet released) the version, step back
+        # a month at a time instead of failing.
+        for step in range(VERSION_FALLBACKS + 1):
+            version = _months_back(self.api_version, step)
+            headers = {
+                "Authorization": f"Bearer {self.access_token}",
+                "LinkedIn-Version": version,
+                "X-Restli-Protocol-Version": "2.0.0",
+                "Content-Type": "application/json",
+            }
+            try:
+                res = self.client.post(LINKEDIN_POSTS_URL, json=body, headers=headers)
+            except httpx.HTTPError as exc:
+                raise LinkedInPublishError(f"Could not reach LinkedIn: {exc}") from exc
+            if not (res.status_code == 426 and "NONEXISTENT_VERSION" in res.text):
+                break
 
         if res.status_code != 201:
             raise LinkedInPublishError(f"LinkedIn rejected the post ({res.status_code}): {res.text[:300]}")

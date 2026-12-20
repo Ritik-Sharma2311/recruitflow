@@ -55,7 +55,9 @@ class Settings(BaseSettings):
     # Visibility of "person" posts: CONNECTIONS (only your connections) or
     # PUBLIC. Company-page posts are always PUBLIC.
     LINKEDIN_VISIBILITY: str = "CONNECTIONS"
-    LINKEDIN_API_VERSION: str = "202501"
+    # LinkedIn API version (YYYYMM). Empty = pick one automatically from
+    # today's date; LinkedIn retires each version after about a year.
+    LINKEDIN_API_VERSION: str = ""
     LINKEDIN_MOCK_DELAY_SECONDS: float = 1.5
     # Public URL of the frontend, used for the "Apply here" link in posts.
     PUBLIC_APP_URL: str = "http://localhost:5173"

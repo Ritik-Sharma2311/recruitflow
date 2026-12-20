@@ -216,3 +216,37 @@ def test_preview_shows_person_author_in_person_mode(client, recruiter, monkeypat
     assert post["posted_as"] == "person"
     assert post["author_name"]
     assert post["visibility"] == "CONNECTIONS"
+
+
+# --- LinkedIn API versions --------------------------------------------------
+
+
+def test_default_api_version_is_recent():
+    from datetime import datetime, timezone
+
+    from app.services.linkedin import default_api_version
+
+    assert default_api_version(datetime(2026, 12, 21, tzinfo=timezone.utc)) == "202610"
+    assert default_api_version(datetime(2027, 1, 5, tzinfo=timezone.utc)) == "202611"
+
+
+def test_retired_api_version_falls_back_to_an_older_month():
+    versions = []
+
+    def handler(request):
+        versions.append(request.headers["linkedin-version"])
+        if request.headers["linkedin-version"] in ("202610", "202609"):
+            return httpx.Response(426, json={"code": "NONEXISTENT_VERSION", "message": "not active"})
+        return httpx.Response(201, headers={"x-restli-id": "urn:li:share:1"})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    result = LinkedInApiPublisher("t", "42", "202610", client=client).publish("hi")
+    assert versions == ["202610", "202609", "202608"]
+    assert result.external_id == "urn:li:share:1"
+
+
+def test_gives_up_after_a_few_versions():
+    handler = lambda request: httpx.Response(426, json={"code": "NONEXISTENT_VERSION"})  # noqa: E731
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    with pytest.raises(LinkedInPublishError, match="426"):
+        LinkedInApiPublisher("t", "42", "202610", client=client).publish("hi")
