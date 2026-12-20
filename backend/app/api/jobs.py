@@ -15,6 +15,7 @@ from app.models.linkedin import LinkedInPost, LinkedInPostStatus
 from app.models.pipeline import DEFAULT_STAGES, PipelineStage
 from app.models.user import User
 from app.schemas.job import JobCreate, JobOut, JobTemplateCreate, JobTemplateOut, RecruiterJobOut
+from app.core.config import settings
 from app.schemas.linkedin import LinkedInPostOut
 from app.services import linkedin
 
@@ -133,6 +134,10 @@ def _own_job_post(job_id: uuid.UUID, recruiter: User, db: Session) -> LinkedInPo
 def _post_out(post: LinkedInPost, recruiter: User) -> LinkedInPostOut:
     out = LinkedInPostOut.model_validate(post)
     out.company_name = recruiter.company_name
+    if post.mode == "api" and settings.LINKEDIN_AUTHOR_TYPE.lower() == "person":
+        out.posted_as = "person"
+        out.author_name = recruiter.full_name
+        out.visibility = settings.LINKEDIN_VISIBILITY.upper()
     return out
 
 

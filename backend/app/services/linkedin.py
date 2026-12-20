@@ -8,12 +8,16 @@ LinkedIn by hand.
 Two publishers, chosen by LINKEDIN_MODE:
 - "mock" (default): simulates LinkedIn. Nothing leaves the server; the post
   gets a fake ID. Used for local development and demos.
-- "api": publishes a post to the company's LinkedIn page through LinkedIn's
-  Posts API. Needs a LinkedIn developer app approved for organization posting,
-  an access token with the w_organization_social scope, and the
-  organization's numeric ID. Note: this creates a company-page feed post
-  announcing the job. Native listings in LinkedIn's Jobs tab use a separate
-  Job Posting API that LinkedIn only opens to approved partners.
+- "api": publishes a real post through LinkedIn's Posts API, as either
+  - the company page (LINKEDIN_AUTHOR_TYPE=organization): needs a developer
+    app approved for organization posting, a token with the
+    w_organization_social scope and the organization's numeric ID; or
+  - a personal profile (LINKEDIN_AUTHOR_TYPE=person): needs a token with the
+    openid, profile and w_member_social scopes, which LinkedIn grants without
+    review. The profile ID is read from the token via the userinfo endpoint.
+  Note: this creates a feed post announcing the job. Native listings in
+  LinkedIn's Jobs tab use a separate Job Posting API that LinkedIn only opens
+  to approved partners.
 - "off": no LinkedIn posts are created.
 """
 from __future__ import annotations
@@ -35,6 +39,8 @@ from app.models.linkedin import LinkedInPost, LinkedInPostStatus
 logger = logging.getLogger("linkedin")
 
 LINKEDIN_POSTS_URL = "https://api.linkedin.com/rest/posts"
+LINKEDIN_USERINFO_URL = "https://api.linkedin.com/v2/userinfo"
+PERSON_VISIBILITIES = ("CONNECTIONS", "PUBLIC")
 MAX_DESCRIPTION_CHARS = 1200
 
 
@@ -110,22 +116,50 @@ def escape_little_text(text: str) -> str:
 class LinkedInApiPublisher:
     mode = "api"
 
-    def __init__(self, access_token: str, organization_id: str, api_version: str,
-                 client: httpx.Client | None = None):
-        if not access_token or not organization_id:
+    def __init__(self, access_token: str, organization_id: str = "", api_version: str = "202501",
+                 client: httpx.Client | None = None, author_type: str = "organization",
+                 visibility: str = "CONNECTIONS"):
+        author_type = (author_type or "organization").lower()
+        if author_type not in ("organization", "person"):
+            raise LinkedInPublishError("LINKEDIN_AUTHOR_TYPE must be 'organization' or 'person'.")
+        if not access_token:
+            raise LinkedInPublishError("LinkedIn is not connected: set LINKEDIN_ACCESS_TOKEN.")
+        if author_type == "organization" and not organization_id:
             raise LinkedInPublishError(
                 "LinkedIn is not connected: set LINKEDIN_ACCESS_TOKEN and LINKEDIN_ORGANIZATION_ID."
             )
+        visibility = (visibility or "CONNECTIONS").upper()
+        if author_type == "person" and visibility not in PERSON_VISIBILITIES:
+            raise LinkedInPublishError("LINKEDIN_VISIBILITY must be CONNECTIONS or PUBLIC.")
+
         self.access_token = access_token
         self.organization_id = organization_id
         self.api_version = api_version
+        self.author_type = author_type
+        # Company-page posts can only be public.
+        self.visibility = visibility if author_type == "person" else "PUBLIC"
         self.client = client or httpx.Client(timeout=15)
+
+    def _author_urn(self) -> str:
+        if self.author_type == "organization":
+            return f"urn:li:organization:{self.organization_id}"
+        # The token belongs to one member; their ID is the OpenID "sub" claim.
+        try:
+            res = self.client.get(LINKEDIN_USERINFO_URL, headers={"Authorization": f"Bearer {self.access_token}"})
+        except httpx.HTTPError as exc:
+            raise LinkedInPublishError(f"Could not reach LinkedIn: {exc}") from exc
+        if res.status_code != 200 or not res.json().get("sub"):
+            raise LinkedInPublishError(
+                f"Could not read the LinkedIn profile for this token ({res.status_code}). "
+                "Make sure it has the openid and profile scopes."
+            )
+        return f"urn:li:person:{res.json()['sub']}"
 
     def publish(self, text: str) -> PublishResult:
         body = {
-            "author": f"urn:li:organization:{self.organization_id}",
+            "author": self._author_urn(),
             "commentary": escape_little_text(text),
-            "visibility": "PUBLIC",
+            "visibility": self.visibility,
             "distribution": {
                 "feedDistribution": "MAIN_FEED",
                 "targetEntities": [],
@@ -159,6 +193,8 @@ def get_publisher():
             settings.LINKEDIN_ACCESS_TOKEN,
             settings.LINKEDIN_ORGANIZATION_ID,
             settings.LINKEDIN_API_VERSION,
+            author_type=settings.LINKEDIN_AUTHOR_TYPE,
+            visibility=settings.LINKEDIN_VISIBILITY,
         )
     return MockLinkedInPublisher()
 

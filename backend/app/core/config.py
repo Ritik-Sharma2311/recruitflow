@@ -35,11 +35,20 @@ class Settings(BaseSettings):
     CLAMD_TIMEOUT_SECONDS: float = 30
 
     # Automatic LinkedIn posting for new jobs (see app/services/linkedin.py).
-    # "mock" simulates LinkedIn (default, safe for dev/demo), "api" posts to
-    # the company page for real, "off" disables it.
+    # "mock" simulates LinkedIn (default, safe for dev/demo), "api" posts for
+    # real, "off" disables it.
     LINKEDIN_MODE: str = "mock"
     LINKEDIN_ACCESS_TOKEN: str = ""
+    # Who the post is published as in "api" mode:
+    # "organization": the company page (needs LINKEDIN_ORGANIZATION_ID and
+    #   LinkedIn's approval for the w_organization_social scope).
+    # "person": the profile that owns the token (w_member_social, which
+    #   LinkedIn grants instantly; the profile ID is looked up automatically).
+    LINKEDIN_AUTHOR_TYPE: str = "organization"
     LINKEDIN_ORGANIZATION_ID: str = ""
+    # Visibility of "person" posts: CONNECTIONS (only your connections) or
+    # PUBLIC. Company-page posts are always PUBLIC.
+    LINKEDIN_VISIBILITY: str = "CONNECTIONS"
     LINKEDIN_API_VERSION: str = "202501"
     LINKEDIN_MOCK_DELAY_SECONDS: float = 1.5
     # Public URL of the frontend, used for the "Apply here" link in posts.

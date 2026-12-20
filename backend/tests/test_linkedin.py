@@ -143,3 +143,76 @@ def test_api_publisher_requires_credentials():
 
 def test_escape_little_text():
     assert escape_little_text("a_b*c [x](y) @me #tag") == r"a\_b\*c \[x\]\(y\) \@me \#tag"
+
+
+# --- posting as a personal profile ------------------------------------------
+
+
+def _person_publisher(handler, visibility="CONNECTIONS"):
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    return LinkedInApiPublisher("token-123", api_version="202501", client=client,
+                                author_type="person", visibility=visibility)
+
+
+def test_person_publisher_looks_up_profile_and_posts_to_connections():
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        if request.url.path == "/v2/userinfo":
+            return httpx.Response(200, json={"sub": "abc123", "name": "Ritu"})
+        return httpx.Response(201, headers={"x-restli-id": "urn:li:share:7"})
+
+    result = _person_publisher(handler).publish("hello")
+
+    assert [c.url.path for c in calls] == ["/v2/userinfo", "/rest/posts"]
+    assert calls[0].headers["authorization"] == "Bearer token-123"
+    body = json.loads(calls[1].content)
+    assert body["author"] == "urn:li:person:abc123"
+    assert body["visibility"] == "CONNECTIONS"
+    assert result.external_id == "urn:li:share:7"
+
+
+def test_person_publisher_can_post_publicly():
+    def handler(request):
+        if request.url.path == "/v2/userinfo":
+            return httpx.Response(200, json={"sub": "abc123"})
+        assert json.loads(request.content)["visibility"] == "PUBLIC"
+        return httpx.Response(201, headers={"x-restli-id": "urn:li:share:8"})
+
+    _person_publisher(handler, visibility="public").publish("hello")
+
+
+def test_person_publisher_explains_missing_profile_scope():
+    publisher = _person_publisher(lambda request: httpx.Response(403, json={"message": "no scope"}))
+    with pytest.raises(LinkedInPublishError, match="openid and profile"):
+        publisher.publish("hello")
+
+
+def test_person_mode_needs_no_organization_id_but_validates_settings():
+    LinkedInApiPublisher("token", author_type="person")  # fine without an org ID
+    with pytest.raises(LinkedInPublishError, match="CONNECTIONS or PUBLIC"):
+        LinkedInApiPublisher("token", author_type="person", visibility="ONLY_ME")
+    with pytest.raises(LinkedInPublishError, match="organization' or 'person"):
+        LinkedInApiPublisher("token", "1", author_type="page")
+
+
+def test_company_page_posts_stay_public():
+    publisher = LinkedInApiPublisher("token", "42", author_type="organization", visibility="CONNECTIONS")
+    assert publisher.visibility == "PUBLIC"
+
+
+def test_preview_shows_person_author_in_person_mode(client, recruiter, monkeypatch):
+    from app.services import linkedin as service
+
+    monkeypatch.setattr(settings, "LINKEDIN_MODE", "api")
+    monkeypatch.setattr(settings, "LINKEDIN_AUTHOR_TYPE", "person")
+    monkeypatch.setattr(settings, "LINKEDIN_VISIBILITY", "CONNECTIONS")
+    monkeypatch.setattr(service, "get_publisher", lambda: service.MockLinkedInPublisher())
+
+    job = client.post("/api/jobs", json={"title": "SRE", "description": "Keep it up"}, headers=recruiter).json()
+    post = client.get(f"/api/jobs/{job['id']}/linkedin", headers=recruiter).json()
+    assert post["status"] == "posted"
+    assert post["posted_as"] == "person"
+    assert post["author_name"]
+    assert post["visibility"] == "CONNECTIONS"

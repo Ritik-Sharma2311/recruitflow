@@ -17,6 +17,10 @@ class LinkedInPostOut(BaseModel):
     attempts: int
     posted_at: datetime | None
     company_name: str | None = None
+    # Who the post is published as, for the preview: "organization" or "person".
+    posted_as: str = "organization"
+    author_name: str | None = None
+    visibility: str = "PUBLIC"
 
     class Config:
         from_attributes = True
