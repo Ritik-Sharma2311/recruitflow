@@ -464,6 +464,13 @@ button { font-family: inherit; }
 
 .li-post { border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; background: var(--surface); }
 .li-header { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 0.75rem; }
+.li-connect { display: flex; align-items: center; gap: 1rem; margin-bottom: 2rem; padding: 1rem 1.25rem; }
+.li-connect-icon { width: 40px; height: 40px; border-radius: 8px; display: grid; place-items: center; flex-shrink: 0; background: rgba(10, 102, 194, 0.08); color: var(--linkedin); }
+.li-connect-body { flex: 1; min-width: 0; }
+.li-connect-body strong { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-size: 0.95rem; }
+.btn-linkedin { background: var(--linkedin); color: #fff; }
+.btn-linkedin:hover:not(:disabled) { background: #004182; }
+@media (max-width: 640px) { .li-connect { flex-wrap: wrap; } }
 .li-avatar-person { border-radius: 50% !important; }
 .li-avatar { width: 44px; height: 44px; border-radius: 8px; background: var(--linkedin); color: #fff; font-weight: 700; font-size: 1.15rem; display: grid; place-items: center; }
 .li-meta { font-size: 0.78rem; color: var(--text-muted); }

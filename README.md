@@ -98,21 +98,37 @@ automatically. Nobody has to copy the job to LinkedIn by hand.
 | `api` | Posts to the company's LinkedIn page through LinkedIn's Posts API. Needs a LinkedIn developer app approved for organization posting, an access token with the `w_organization_social` scope (`LINKEDIN_ACCESS_TOKEN`) and the page's numeric ID (`LINKEDIN_ORGANIZATION_ID`). |
 | `off` | No LinkedIn posts. |
 
-In `api` mode, `LINKEDIN_AUTHOR_TYPE` chooses who the post is published as:
+### Connect LinkedIn (per recruiter)
 
-- `organization` (default): the company page, as above.
-- `person`: the LinkedIn profile that owns the token. This only needs the
-  self-serve **Share on LinkedIn** and **Sign In with LinkedIn using OpenID
-  Connect** products (scopes `openid profile w_member_social`), so it works
-  without LinkedIn's review. The profile ID is looked up from the token.
-  `LINKEDIN_VISIBILITY` is `CONNECTIONS` (default) or `PUBLIC`; LinkedIn's
-  API has no "only me" option.
+Each recruiter can connect their own LinkedIn account from the dashboard
+(**Connect LinkedIn** button, standard OAuth 2.0). After that, every job they
+post is published to their LinkedIn profile automatically. Recruiters never
+handle tokens or settings.
 
-To try `person` mode: create an app at linkedin.com/developers, add both
-products, add `https://www.linkedin.com/developers/tools/oauth/redirect` as a
-redirect URL, generate a token with the OAuth token generator tool, put it in
-`backend/.env` with `LINKEDIN_MODE=api` and `LINKEDIN_AUTHOR_TYPE=person`, and
-restart the backend.
+How it works: the button sends the recruiter to LinkedIn's consent page with a
+signed, 10-minute `state`; LinkedIn redirects back to
+`/api/linkedin/callback` with a code; the backend swaps it for an access token
+(server to server, with the app's client secret), reads the member ID from
+`/v2/userinfo`, and stores the token **encrypted** (Fernet) per recruiter.
+Expired connections show a Reconnect prompt; Disconnect deletes the token.
+
+Setup, done once by whoever runs RecruitFlow:
+
+1. Create an app at linkedin.com/developers and add the self-serve products
+   **Share on LinkedIn** and **Sign In with LinkedIn using OpenID Connect**
+   (scopes `openid profile w_member_social`, no LinkedIn review needed).
+2. In the app's **Auth** tab, add `http://localhost:8000/api/linkedin/callback`
+   as an authorized redirect URL, and copy the Client ID and Client Secret.
+3. Put them in `backend/.env` as `LINKEDIN_CLIENT_ID` and
+   `LINKEDIN_CLIENT_SECRET`, then `docker compose up -d --force-recreate backend`.
+
+`LINKEDIN_VISIBILITY` is `CONNECTIONS` (default) or `PUBLIC`; LinkedIn's API
+has no "only me" option. Recruiters who haven't connected follow
+`LINKEDIN_MODE` (simulated posts by default).
+
+The older server-wide token settings (`LINKEDIN_ACCESS_TOKEN`,
+`LINKEDIN_AUTHOR_TYPE`, `LINKEDIN_ORGANIZATION_ID`) still work for `api` mode,
+e.g. to post every job to one company page once LinkedIn approves that.
 
 `api` mode publishes a company-page feed post announcing the job. Native
 listings in LinkedIn's Jobs tab use LinkedIn's separate Job Posting API,

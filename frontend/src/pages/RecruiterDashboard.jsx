@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import EmptyState from "../components/EmptyState";
+import LinkedInConnect from "../components/LinkedInConnect";
 import Icon from "../components/Icon";
 import PostJobDrawer from "../components/PostJobDrawer";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
 import { greeting, timeAgo } from "../utils/format";
 
 const LINKEDIN_PILL = {
@@ -83,6 +85,21 @@ export default function RecruiterDashboard() {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("newest");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const toast = useToast();
+  const handledLinkedInResult = useRef(false);
+
+  // Back from LinkedIn's consent page: ?linkedin=connected | error&reason=...
+  // (The ref stops a second toast when React runs effects twice in dev.)
+  useEffect(() => {
+    const result = params.get("linkedin");
+    if (!result || handledLinkedInResult.current) return;
+    handledLinkedInResult.current = true;
+    if (result === "connected") toast.success("LinkedIn connected", "New jobs will be posted to your profile.");
+    else if (params.get("reason") === "cancelled") toast.error("LinkedIn not connected", "You cancelled on LinkedIn.");
+    else toast.error("LinkedIn connection failed", "Please try again.");
+    setParams({}, { replace: true });
+  }, [params, setParams, toast]);
 
   async function loadJobs() {
     const { data } = await api.get("/api/jobs/mine");
@@ -140,6 +157,8 @@ export default function RecruiterDashboard() {
         <StatCard icon="linkedin" tone="success" value={stats.linkedin} label="Live on LinkedIn" />
         <StatCard icon="trending" tone="warning" value={stats.avg} label="Applicants per job" />
       </div>
+
+      <LinkedInConnect />
 
       <div className="row-between" style={{ marginBottom: "1rem" }}>
         <h2>Your jobs</h2>
