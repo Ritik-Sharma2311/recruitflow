@@ -84,6 +84,8 @@ export default function LinkedInPostCard({ jobId }) {
   }
 
   const company = post.company_name || "Your company";
+  const asPerson = post.posted_as === "person";
+  const author = asPerson ? post.author_name || "You" : company;
   const status = STATUS[post.status];
 
   return (
@@ -97,10 +99,10 @@ export default function LinkedInPostCard({ jobId }) {
 
       <div className="li-post">
         <div className="li-header">
-          <div className="li-avatar">{company.charAt(0).toUpperCase()}</div>
+          <div className={`li-avatar${asPerson ? " li-avatar-person" : ""}`}>{author.charAt(0).toUpperCase()}</div>
           <div>
-            <strong>{company}</strong>
-            <div className="li-meta">Company page · {post.posted_at ? "Just now" : "Publishing"}</div>
+            <strong>{author}</strong>
+            <div className="li-meta">{asPerson ? `Your profile · ${post.visibility === "PUBLIC" ? "Public" : "Connections only"}` : "Company page"} · {post.posted_at ? "Just now" : "Publishing"}</div>
           </div>
         </div>
         <p className="li-text">{post.post_text}</p>

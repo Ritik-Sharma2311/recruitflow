@@ -98,6 +98,22 @@ automatically. Nobody has to copy the job to LinkedIn by hand.
 | `api` | Posts to the company's LinkedIn page through LinkedIn's Posts API. Needs a LinkedIn developer app approved for organization posting, an access token with the `w_organization_social` scope (`LINKEDIN_ACCESS_TOKEN`) and the page's numeric ID (`LINKEDIN_ORGANIZATION_ID`). |
 | `off` | No LinkedIn posts. |
 
+In `api` mode, `LINKEDIN_AUTHOR_TYPE` chooses who the post is published as:
+
+- `organization` (default): the company page, as above.
+- `person`: the LinkedIn profile that owns the token. This only needs the
+  self-serve **Share on LinkedIn** and **Sign In with LinkedIn using OpenID
+  Connect** products (scopes `openid profile w_member_social`), so it works
+  without LinkedIn's review. The profile ID is looked up from the token.
+  `LINKEDIN_VISIBILITY` is `CONNECTIONS` (default) or `PUBLIC`; LinkedIn's
+  API has no "only me" option.
+
+To try `person` mode: create an app at linkedin.com/developers, add both
+products, add `https://www.linkedin.com/developers/tools/oauth/redirect` as a
+redirect URL, generate a token with the OAuth token generator tool, put it in
+`backend/.env` with `LINKEDIN_MODE=api` and `LINKEDIN_AUTHOR_TYPE=person`, and
+restart the backend.
+
 `api` mode publishes a company-page feed post announcing the job. Native
 listings in LinkedIn's Jobs tab use LinkedIn's separate Job Posting API,
 which LinkedIn opens only to approved partners; the publisher is a single

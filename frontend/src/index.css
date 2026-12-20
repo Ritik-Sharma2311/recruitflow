@@ -464,6 +464,7 @@ button { font-family: inherit; }
 
 .li-post { border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; background: var(--surface); }
 .li-header { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 0.75rem; }
+.li-avatar-person { border-radius: 50% !important; }
 .li-avatar { width: 44px; height: 44px; border-radius: 8px; background: var(--linkedin); color: #fff; font-weight: 700; font-size: 1.15rem; display: grid; place-items: center; }
 .li-meta { font-size: 0.78rem; color: var(--text-muted); }
 .li-text { white-space: pre-wrap; line-height: 1.5; font-size: 0.9rem; max-height: 280px; overflow-y: auto; }
