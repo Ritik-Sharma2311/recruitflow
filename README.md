@@ -35,7 +35,8 @@ This maps directly to the original brief:
 - **Candidate experience**: job search with filters, an apply modal with
   drag-and-drop CV upload and clear security messages, and a stage progress
   tracker for every application.
-- Light and dark themes, toast notifications, skeleton loading states, and a
+- A calm, professional light theme (one brand colour, neutral greys), toast
+  notifications, skeleton loading states, and a
   responsive layout that works on phones.
 
 ## Tech stack

@@ -102,12 +102,12 @@ export default function CandidateApplications() {
                 {lower === "rejected" ? (
                   <div className="alert alert-warning" style={{ marginTop: "1rem" }}>
                     <Icon name="message" size={18} />
-                    <span>The team decided not to move forward this time. Keep going, the right role is out there!</span>
+                    <span>The team decided not to move forward this time. Thank you for your interest.</span>
                   </div>
                 ) : lower === "hired" ? (
                   <div className="security-note" style={{ marginTop: "1rem" }}>
                     <Icon name="sparkles" size={18} />
-                    <span>Congratulations, you got the job! 🎉</span>
+                    <span>Congratulations, you got the job.</span>
                   </div>
                 ) : null}
 

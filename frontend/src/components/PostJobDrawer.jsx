@@ -71,7 +71,7 @@ export default function PostJobDrawer({ open, onClose, onCreated }) {
         template_id: templateId || null,
         pipeline_stages: stages,
       });
-      toast.success("Job posted 🎉", "It's being shared on LinkedIn automatically.");
+      toast.success("Job published", "It's being shared on LinkedIn automatically.");
       onCreated(data);
       onClose();
     } catch (err) {
@@ -91,7 +91,7 @@ export default function PostJobDrawer({ open, onClose, onCreated }) {
       footer={
         <>
           <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-          <button type="submit" form="post-job-form" className="btn btn-gradient" disabled={saving}>
+          <button type="submit" form="post-job-form" className="btn btn-primary" disabled={saving}>
             {saving ? <span className="spinner" /> : <><Icon name="zap" size={16} /> Publish job</>}
           </button>
         </>

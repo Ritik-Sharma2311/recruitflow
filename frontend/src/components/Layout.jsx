@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { useTheme } from "../utils/theme";
 import Avatar from "./Avatar";
 import Icon from "./Icon";
 
@@ -26,7 +25,6 @@ function Brand() {
 
 export default function Layout() {
   const { role, user, logout } = useAuth();
-  const [theme, setTheme] = useTheme();
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
@@ -63,14 +61,6 @@ export default function Layout() {
         )}
 
         <div className="sidebar-footer">
-          <div className="theme-toggle" role="group" aria-label="Theme">
-            <button type="button" className={theme === "light" ? "active" : ""} onClick={() => setTheme("light")}>
-              <Icon name="sun" size={14} /> Light
-            </button>
-            <button type="button" className={theme === "dark" ? "active" : ""} onClick={() => setTheme("dark")}>
-              <Icon name="moon" size={14} /> Dark
-            </button>
-          </div>
           <div className="user-card">
             <Avatar name={user?.full_name || "?"} seed={user?.email} />
             <div className="meta">

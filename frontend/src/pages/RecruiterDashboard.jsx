@@ -115,10 +115,10 @@ export default function RecruiterDashboard() {
       <div className="page-header">
         <div>
           <div className="eyebrow">{user?.company_name || "Recruiter"} · Dashboard</div>
-          <h1>{greeting()}{firstName ? `, ${firstName}` : ""} 👋</h1>
-          <p className="muted">Here's what's happening with your hiring today.</p>
+          <h1>{greeting()}{firstName ? `, ${firstName}` : ""}</h1>
+          <p className="muted">An overview of your open roles and applicants.</p>
         </div>
-        <button type="button" className="btn btn-gradient btn-lg" onClick={() => setDrawerOpen(true)}>
+        <button type="button" className="btn btn-primary btn-lg" onClick={() => setDrawerOpen(true)}>
           <Icon name="plus" size={18} /> Post a job
         </button>
       </div>

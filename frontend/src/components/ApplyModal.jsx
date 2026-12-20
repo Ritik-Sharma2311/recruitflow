@@ -56,7 +56,7 @@ export default function ApplyModal({ job, onClose, onApplied }) {
     setError(null);
     try {
       await api.post("/api/applications", formData, { headers: { "Content-Type": "multipart/form-data" } });
-      toast.success("Application sent 🚀", `Good luck with ${job.title}!`);
+      toast.success("Application submitted", job.title);
       onApplied(job.id);
       onClose();
     } catch (err) {
@@ -76,7 +76,7 @@ export default function ApplyModal({ job, onClose, onApplied }) {
       footer={
         <>
           <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-          <button type="submit" form="apply-form" className="btn btn-gradient" disabled={submitting}>
+          <button type="submit" form="apply-form" className="btn btn-primary" disabled={submitting}>
             {submitting ? <><span className="spinner" /> Scanning & sending…</> : <><Icon name="arrowRight" size={16} /> Submit application</>}
           </button>
         </>

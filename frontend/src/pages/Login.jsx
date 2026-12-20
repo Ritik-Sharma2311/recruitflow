@@ -24,7 +24,7 @@ export default function Login() {
     setLoading(true);
     try {
       const role = await login(email, password);
-      toast.success("Welcome back!");
+      
       navigate(role === "recruiter" ? "/recruiter" : "/jobs");
     } catch (err) {
       const status = err.response?.status;
@@ -41,7 +41,7 @@ export default function Login() {
   return (
     <AuthShell>
       <form className="auth-form" onSubmit={handleSubmit}>
-        <h2>Welcome back 👋</h2>
+        <h2>Log in to RecruitFlow</h2>
         <p className="sub">Log in to manage your hiring pipeline or track your applications.</p>
 
         <label className="field">
@@ -65,7 +65,7 @@ export default function Login() {
           </div>
         )}
 
-        <button type="submit" className="btn btn-gradient btn-lg btn-block" disabled={loading}>
+        <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={loading}>
           {loading ? <span className="spinner" /> : <>Log in <Icon name="arrowRight" size={16} /></>}
         </button>
 

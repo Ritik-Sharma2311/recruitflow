@@ -100,12 +100,12 @@ export default function LinkedInPostCard({ jobId }) {
           <div className="li-avatar">{company.charAt(0).toUpperCase()}</div>
           <div>
             <strong>{company}</strong>
-            <div className="li-meta">Company page · {post.posted_at ? "Just now" : "Publishing"} · 🌐</div>
+            <div className="li-meta">Company page · {post.posted_at ? "Just now" : "Publishing"}</div>
           </div>
         </div>
         <p className="li-text">{post.post_text}</p>
         <div className="li-actions" aria-hidden="true">
-          <span>👍 Like</span><span>💬 Comment</span><span>🔁 Repost</span><span>✈️ Send</span>
+          <span>Like</span><span>Comment</span><span>Repost</span><span>Send</span>
         </div>
       </div>
 

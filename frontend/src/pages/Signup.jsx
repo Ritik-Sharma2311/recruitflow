@@ -45,7 +45,7 @@ export default function Signup() {
     setLoading(true);
     try {
       await signup(form);
-      toast.success("Account created 🎉", "Log in with your new account.");
+      toast.success("Account created", "Log in with your new account.");
       navigate("/login");
     } catch (err) {
       setError(errorMessage(err, "Signup failed."));
@@ -128,7 +128,7 @@ export default function Signup() {
           </div>
         )}
 
-        <button type="submit" className="btn btn-gradient btn-lg btn-block" disabled={loading}>
+        <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={loading}>
           {loading ? <span className="spinner" /> : <>Create account <Icon name="arrowRight" size={16} /></>}
         </button>
 
