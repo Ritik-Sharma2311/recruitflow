@@ -13,3 +13,4 @@ slowapi==0.1.9
 email-validator==2.2.0
 clamd==1.0.2
 httpx==0.29.0
+cryptography==51.0.1

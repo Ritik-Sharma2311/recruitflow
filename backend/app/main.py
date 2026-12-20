@@ -7,6 +7,7 @@ from app.api.auth import limiter, router as auth_router
 from app.api.jobs import router as jobs_router, templates_router
 from app.api.applications import router as applications_router
 from app.api.analytics import router as analytics_router
+from app.api.linkedin_oauth import router as linkedin_router
 from app.core.config import settings
 from app.core.file_validation import clamav_is_available
 from app.db.session import Base, engine
@@ -34,6 +35,7 @@ app.include_router(jobs_router)
 app.include_router(templates_router)
 app.include_router(applications_router)
 app.include_router(analytics_router)
+app.include_router(linkedin_router)
 
 
 @app.on_event("startup")

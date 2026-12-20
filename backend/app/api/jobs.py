@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.api.deps import require_recruiter
 from app.db.session import get_db
 from app.models.job import Job, JobStatus, JobTemplate
-from app.models.linkedin import LinkedInPost, LinkedInPostStatus
+from app.models.linkedin import LinkedInConnection, LinkedInPost, LinkedInPostStatus
 from app.models.pipeline import DEFAULT_STAGES, PipelineStage
 from app.models.user import User
 from app.schemas.job import JobCreate, JobOut, JobTemplateCreate, JobTemplateOut, RecruiterJobOut
@@ -131,10 +131,15 @@ def _own_job_post(job_id: uuid.UUID, recruiter: User, db: Session) -> LinkedInPo
     return post
 
 
-def _post_out(post: LinkedInPost, recruiter: User) -> LinkedInPostOut:
+def _post_out(post: LinkedInPost, recruiter: User, db: Session) -> LinkedInPostOut:
     out = LinkedInPostOut.model_validate(post)
     out.company_name = recruiter.company_name
-    if post.mode == "api" and settings.LINKEDIN_AUTHOR_TYPE.lower() == "person":
+    if post.mode == "profile":  # published with the recruiter's connected account
+        connection = db.query(LinkedInConnection).filter(LinkedInConnection.user_id == recruiter.id).first()
+        out.posted_as = "person"
+        out.author_name = (connection.name if connection else None) or recruiter.full_name
+        out.visibility = settings.LINKEDIN_VISIBILITY.upper()
+    elif post.mode == "api" and settings.LINKEDIN_AUTHOR_TYPE.lower() == "person":
         out.posted_as = "person"
         out.author_name = recruiter.full_name
         out.visibility = settings.LINKEDIN_VISIBILITY.upper()
@@ -147,7 +152,7 @@ def get_linkedin_post(
     recruiter: User = Depends(require_recruiter),
     db: Session = Depends(get_db),
 ):
-    return _post_out(_own_job_post(job_id, recruiter, db), recruiter)
+    return _post_out(_own_job_post(job_id, recruiter, db), recruiter, db)
 
 
 @router.post("/{job_id}/linkedin/retry", response_model=LinkedInPostOut)
@@ -165,4 +170,4 @@ def retry_linkedin_post(
     db.commit()
     db.refresh(post)
     background_tasks.add_task(linkedin.publish_job_post, job_id)
-    return _post_out(post, recruiter)
+    return _post_out(post, recruiter, db)

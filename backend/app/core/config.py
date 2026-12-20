@@ -46,6 +46,12 @@ class Settings(BaseSettings):
     #   LinkedIn grants instantly; the profile ID is looked up automatically).
     LINKEDIN_AUTHOR_TYPE: str = "organization"
     LINKEDIN_ORGANIZATION_ID: str = ""
+    # "Connect LinkedIn" (OAuth): the LinkedIn developer app's credentials.
+    # Set once by whoever runs RecruitFlow; each recruiter then connects their
+    # own LinkedIn account from the dashboard and posts go to their profile.
+    LINKEDIN_CLIENT_ID: str = ""
+    LINKEDIN_CLIENT_SECRET: str = ""
+    LINKEDIN_REDIRECT_URI: str = "http://localhost:8000/api/linkedin/callback"
     # Visibility of "person" posts: CONNECTIONS (only your connections) or
     # PUBLIC. Company-page posts are always PUBLIC.
     LINKEDIN_VISIBILITY: str = "CONNECTIONS"

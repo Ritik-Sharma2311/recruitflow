@@ -19,6 +19,11 @@ Two publishers, chosen by LINKEDIN_MODE:
   LinkedIn's Jobs tab use a separate Job Posting API that LinkedIn only opens
   to approved partners.
 - "off": no LinkedIn posts are created.
+
+Recruiters can also connect their own LinkedIn account ("Connect LinkedIn",
+see app/api/linkedin_oauth.py). When the job's recruiter is connected, the
+post is published to their profile with their token, whatever the mode
+(except "off"); post.mode is then "profile".
 """
 from __future__ import annotations
 
@@ -32,9 +37,10 @@ from datetime import datetime, timezone
 import httpx
 
 from app.core.config import settings
+from app.core.crypto import decrypt
 from app.db.session import SessionLocal
 from app.models.job import Job, JobTemplate
-from app.models.linkedin import LinkedInPost, LinkedInPostStatus
+from app.models.linkedin import LinkedInConnection, LinkedInPost, LinkedInPostStatus
 
 logger = logging.getLogger("linkedin")
 
@@ -42,6 +48,11 @@ LINKEDIN_POSTS_URL = "https://api.linkedin.com/rest/posts"
 LINKEDIN_USERINFO_URL = "https://api.linkedin.com/v2/userinfo"
 PERSON_VISIBILITIES = ("CONNECTIONS", "PUBLIC")
 MAX_DESCRIPTION_CHARS = 1200
+
+
+def http_client() -> httpx.Client:
+    """All LinkedIn HTTP calls go through here (tests swap in a fake transport)."""
+    return httpx.Client(timeout=15)
 
 
 class LinkedInPublishError(Exception):
@@ -118,7 +129,7 @@ class LinkedInApiPublisher:
 
     def __init__(self, access_token: str, organization_id: str = "", api_version: str = "202501",
                  client: httpx.Client | None = None, author_type: str = "organization",
-                 visibility: str = "CONNECTIONS"):
+                 visibility: str = "CONNECTIONS", person_id: str | None = None):
         author_type = (author_type or "organization").lower()
         if author_type not in ("organization", "person"):
             raise LinkedInPublishError("LINKEDIN_AUTHOR_TYPE must be 'organization' or 'person'.")
@@ -138,11 +149,14 @@ class LinkedInApiPublisher:
         self.author_type = author_type
         # Company-page posts can only be public.
         self.visibility = visibility if author_type == "person" else "PUBLIC"
-        self.client = client or httpx.Client(timeout=15)
+        self.person_id = person_id  # known already for connected accounts
+        self.client = client or http_client()
 
     def _author_urn(self) -> str:
         if self.author_type == "organization":
             return f"urn:li:organization:{self.organization_id}"
+        if self.person_id:
+            return f"urn:li:person:{self.person_id}"
         # The token belongs to one member; their ID is the OpenID "sub" claim.
         try:
             res = self.client.get(LINKEDIN_USERINFO_URL, headers={"Authorization": f"Bearer {self.access_token}"})
@@ -199,6 +213,18 @@ def get_publisher():
     return MockLinkedInPublisher()
 
 
+def _publisher_for_job(db, job_id: uuid.UUID):
+    """The recruiter's connected account if they have one, else LINKEDIN_MODE."""
+    job = db.get(Job, job_id)
+    connection = (
+        db.query(LinkedInConnection).filter(LinkedInConnection.user_id == job.recruiter_id).first()
+        if job else None
+    )
+    if connection is None:
+        return settings.LINKEDIN_MODE, None
+    return "profile", connection
+
+
 def linkedin_enabled() -> bool:
     return settings.LINKEDIN_MODE in ("mock", "api")
 
@@ -232,9 +258,24 @@ def publish_job_post(job_id: uuid.UUID) -> None:
             return
 
         post.attempts += 1
-        post.mode = settings.LINKEDIN_MODE
+        mode, connection = _publisher_for_job(db, job_id)
+        post.mode = mode
         try:
-            result = get_publisher().publish(post.post_text)
+            if connection is None:
+                publisher = get_publisher()
+            elif connection.is_expired:
+                raise LinkedInPublishError(
+                    "Your LinkedIn connection has expired. Reconnect LinkedIn from the dashboard, then retry."
+                )
+            else:
+                publisher = LinkedInApiPublisher(
+                    decrypt(connection.access_token_encrypted),
+                    api_version=settings.LINKEDIN_API_VERSION,
+                    author_type="person",
+                    visibility=settings.LINKEDIN_VISIBILITY,
+                    person_id=connection.member_id,
+                )
+            result = publisher.publish(post.post_text)
         except Exception as exc:  # any failure is recorded, not raised
             logger.warning("LinkedIn post for job %s failed: %s", job_id, exc)
             post.status = LinkedInPostStatus.FAILED
