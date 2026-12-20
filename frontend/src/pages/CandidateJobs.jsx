@@ -4,11 +4,9 @@ import ApplyModal from "../components/ApplyModal";
 import Avatar from "../components/Avatar";
 import EmptyState from "../components/EmptyState";
 import Icon from "../components/Icon";
-import { useAuth } from "../context/AuthContext";
 import { timeAgo } from "../utils/format";
 
 export default function CandidateJobs() {
-  const { user } = useAuth();
   const [jobs, setJobs] = useState(null);
   const [appliedIds, setAppliedIds] = useState(new Set());
   const [query, setQuery] = useState("");
@@ -20,26 +18,30 @@ export default function CandidateJobs() {
     api.get("/api/applications/me").then(({ data }) => setAppliedIds(new Set(data.map((a) => a.job_id))));
   }, []);
 
+  // Group employment types case-insensitively ("Full-time" == "full-time"),
+  // showing the first spelling seen.
   const types = useMemo(() => {
-    const set = new Set((jobs || []).map((j) => j.employment_type).filter(Boolean));
-    return ["All", ...set];
+    const byKey = new Map();
+    (jobs || []).forEach((j) => {
+      const t = j.employment_type?.trim();
+      if (t && !byKey.has(t.toLowerCase())) byKey.set(t.toLowerCase(), t);
+    });
+    return ["All", ...byKey.values()];
   }, [jobs]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (jobs || []).filter((j) => {
-      if (type !== "All" && j.employment_type !== type) return false;
+      if (type !== "All" && j.employment_type?.trim().toLowerCase() !== type.toLowerCase()) return false;
       return !q || [j.title, j.location, j.company_name, j.description].some((v) => v?.toLowerCase().includes(q));
     });
   }, [jobs, query, type]);
 
-  const firstName = user?.full_name?.split(" ")[0];
-
   return (
     <>
       <section className="hero">
-        <h1>Find your next role{firstName ? `, ${firstName}` : ""} ✨</h1>
-        <p>{jobs ? `${jobs.length} open position${jobs.length === 1 ? "" : "s"}` : "Loading open positions"} from companies hiring right now. Apply in under a minute.</p>
+        <h1>Find your next role</h1>
+        <p>{jobs ? `${jobs.length} open position${jobs.length === 1 ? "" : "s"}` : "Loading open positions"} from companies hiring now.</p>
         <div className="hero-search input-icon">
           <Icon name="search" size={18} />
           <input className="input" value={query} onChange={(e) => setQuery(e.target.value)}
