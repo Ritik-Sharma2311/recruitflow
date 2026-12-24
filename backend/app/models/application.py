@@ -1,30 +1,63 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, String, DateTime, ForeignKey, Text
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
 from app.db.session import Base
 
+# Where an applicant came from.
+SOURCE_WEBSITE = "website"
+SOURCE_EMAIL = "email"
+SOURCE_LINKEDIN_COMMENT = "linkedin_comment"
+SOURCES = (SOURCE_WEBSITE, SOURCE_EMAIL, SOURCE_LINKEDIN_COMMENT)
+
 
 class Application(Base):
     """
-    The "entry" created when a candidate applies: CV -> Job Application ->
-    Entry, per the brief. One row per (candidate, job) pair.
+    One applicant for one job (or, for an email that couldn't be matched to a
+    job yet, for the recruiter's inbox). Applicants never log in: the details
+    come from the public apply form, from an email to the hiring mailbox, or
+    from a comment on the LinkedIn post, and `source` says which.
+
+    Everything we know about the person is on this row, so the recruiter sees
+    it in one place even when there is no CV.
     """
 
     __tablename__ = "applications"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    job_id = Column(UUID(as_uuid=True), ForeignKey("jobs.id"), nullable=False)
-    candidate_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    # The recruiter who owns this lead. Always set; it is how the inbox finds
+    # applicants that don't belong to a job yet.
+    recruiter_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    job_id = Column(UUID(as_uuid=True), ForeignKey("jobs.id"), nullable=True)
     current_stage_id = Column(UUID(as_uuid=True), ForeignKey("pipeline_stages.id"), nullable=True)
+    # Only set on applications made before applicants stopped having accounts.
+    candidate_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
-    # Where the CV lives: a file path (cv_storage "local") or an S3 key
-    # ("s3"). cv_scan_status is pending until the malware scan reports back;
-    # only "clean" CVs can be downloaded.
-    cv_file_path = Column(String, nullable=False)
+    # Who the applicant is.
+    applicant_name = Column(String, nullable=False, default="Unknown")
+    applicant_email = Column(String, nullable=True, index=True)
+    applicant_phone = Column(String, nullable=True)
+    linkedin_url = Column(String, nullable=True)
+    current_company = Column(String, nullable=True)
+    experience_years = Column(Float, nullable=True)
+    location = Column(String, nullable=True)
+    notice_period = Column(String, nullable=True)
+    # True when the applicant proved the name/email by signing in with LinkedIn.
+    linkedin_verified = Column(Boolean, nullable=False, default=False, server_default="false")
+
+    # Where it came from, and an id that stops the same thing being imported
+    # twice (an email's Message-ID, a LinkedIn comment's URN).
+    source = Column(String(24), nullable=False, default=SOURCE_WEBSITE, server_default=SOURCE_WEBSITE)
+    source_ref = Column(String, nullable=True, index=True)
+
+    # The CV, if there is one. Where it lives: a file path (cv_storage "local")
+    # or an S3 key ("s3"). cv_scan_status: pending until the malware scan
+    # reports back, "none" when no CV was supplied; only "clean" CVs can be
+    # downloaded.
+    cv_file_path = Column(String, nullable=True)
     cv_storage = Column(String(16), nullable=False, default="local", server_default="local")
     cv_scan_status = Column(String(16), nullable=False, default="clean", server_default="clean")
     cover_note = Column(Text, nullable=True)
@@ -38,18 +71,25 @@ class Application(Base):
     )
 
     job = relationship("Job", back_populates="applications")
-    candidate = relationship("User")
     current_stage = relationship("PipelineStage")
 
     # Read-only conveniences for API responses, so the UI can show names
     # instead of raw IDs.
     @property
-    def candidate_name(self) -> str | None:
-        return self.candidate.full_name if self.candidate else None
+    def candidate_name(self) -> str:
+        return self.applicant_name
 
     @property
     def candidate_email(self) -> str | None:
-        return self.candidate.email if self.candidate else None
+        return self.applicant_email
+
+    @property
+    def has_cv(self) -> bool:
+        return self.cv_file_path is not None
+
+    @property
+    def is_demo(self) -> bool:
+        return bool(self.source_ref and self.source_ref.startswith("mock:"))
 
     @property
     def job_title(self) -> str | None:

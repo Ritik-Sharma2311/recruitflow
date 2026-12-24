@@ -91,8 +91,32 @@ class Settings(BaseSettings):
     # today's date; LinkedIn retires each version after about a year.
     LINKEDIN_API_VERSION: str = ""
     LINKEDIN_MOCK_DELAY_SECONDS: float = 1.5
+    # Extra OAuth scopes requested when a recruiter connects LinkedIn, space
+    # separated. Reading comments on a post needs r_member_social_feed, which
+    # LinkedIn only grants to select developers: add it here ONLY once LinkedIn
+    # has approved it for your app, or the Connect flow will be refused.
+    LINKEDIN_EXTRA_SCOPES: str = ""
     # Public URL of the frontend, used for the "Apply here" link in posts.
     PUBLIC_APP_URL: str = "http://localhost:5173"
+
+    # Hiring mailbox (Gmail). Applicants who email their CV to this address
+    # show up in the recruiter's inbox. Use a Gmail "app password" (Google
+    # account > Security > 2-Step Verification > App passwords), never the
+    # normal password. Leave empty to turn the mailbox off.
+    GMAIL_ADDRESS: str = ""
+    GMAIL_APP_PASSWORD: str = ""
+    IMAP_HOST: str = "imap.gmail.com"
+    SMTP_HOST: str = "smtp.gmail.com"
+    # Which recruiter owns mail that arrives. If empty and there is exactly one
+    # recruiter, that recruiter is used.
+    INBOX_RECRUITER_EMAIL: str = ""
+    # How often the server checks the mailbox; 0 = only when "Sync" is clicked.
+    INBOX_POLL_SECONDS: int = 60
+    # Email the recruiter when a new applicant arrives.
+    NOTIFY_ON_NEW_APPLICATION: bool = True
+
+    # Public apply form: applications allowed per IP address.
+    PUBLIC_APPLY_RATE_LIMIT: str = "10/hour"
 
 
 settings = Settings()

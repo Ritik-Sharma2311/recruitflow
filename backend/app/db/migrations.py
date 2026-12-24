@@ -14,8 +14,24 @@ NEW_COLUMNS: dict[str, dict[str, str]] = {
     "applications": {
         "cv_storage": "VARCHAR(16) NOT NULL DEFAULT 'local'",
         "cv_scan_status": "VARCHAR(16) NOT NULL DEFAULT 'clean'",
+        "recruiter_id": "UUID",
+        "applicant_name": "VARCHAR",
+        "applicant_email": "VARCHAR",
+        "applicant_phone": "VARCHAR",
+        "linkedin_url": "VARCHAR",
+        "current_company": "VARCHAR",
+        "experience_years": "DOUBLE PRECISION",
+        "location": "VARCHAR",
+        "notice_period": "VARCHAR",
+        "linkedin_verified": "BOOLEAN NOT NULL DEFAULT false",
+        "source": "VARCHAR(24) NOT NULL DEFAULT 'website'",
+        "source_ref": "VARCHAR",
     },
 }
+
+# Columns that used to be required and no longer are (an applicant may have no
+# account, no CV, or no job yet).
+NOW_OPTIONAL = {"applications": ["candidate_id", "job_id", "cv_file_path"]}
 
 
 def add_missing_columns(engine: Engine) -> list[str]:
@@ -31,4 +47,36 @@ def add_missing_columns(engine: Engine) -> list[str]:
                 if name not in existing:
                     conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
                     added.append(f"{table}.{name}")
+    _relax_required_columns(engine)
+    _backfill_applicants(engine)
     return added
+
+
+def _relax_required_columns(engine: Engine) -> None:
+    if engine.dialect.name != "postgresql":
+        return  # create_all already builds new databases with the right shape
+    inspector = inspect(engine)
+    with engine.begin() as conn:
+        for table, columns in NOW_OPTIONAL.items():
+            if not inspector.has_table(table):
+                continue
+            for col in inspector.get_columns(table):
+                if col["name"] in columns and not col["nullable"]:
+                    conn.execute(text(f"ALTER TABLE {table} ALTER COLUMN {col['name']} DROP NOT NULL"))
+
+
+def _backfill_applicants(engine: Engine) -> None:
+    """Applications made while applicants had accounts: copy the account's details onto the row."""
+    inspector = inspect(engine)
+    if not inspector.has_table("applications") or not inspector.has_table("users"):
+        return
+    with engine.begin() as conn:
+        conn.execute(text(
+            "UPDATE applications SET applicant_name = u.full_name, applicant_email = u.email "
+            "FROM users u WHERE applications.candidate_id = u.id AND applications.applicant_name IS NULL"
+        ))
+        conn.execute(text(
+            "UPDATE applications SET recruiter_id = j.recruiter_id "
+            "FROM jobs j WHERE applications.job_id = j.id AND applications.recruiter_id IS NULL"
+        ))
+        conn.execute(text("UPDATE applications SET applicant_name = 'Unknown' WHERE applicant_name IS NULL"))
