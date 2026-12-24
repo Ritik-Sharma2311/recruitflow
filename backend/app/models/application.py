@@ -21,7 +21,12 @@ class Application(Base):
     candidate_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     current_stage_id = Column(UUID(as_uuid=True), ForeignKey("pipeline_stages.id"), nullable=True)
 
+    # Where the CV lives: a file path (cv_storage "local") or an S3 key
+    # ("s3"). cv_scan_status is pending until the malware scan reports back;
+    # only "clean" CVs can be downloaded.
     cv_file_path = Column(String, nullable=False)
+    cv_storage = Column(String(16), nullable=False, default="local", server_default="local")
+    cv_scan_status = Column(String(16), nullable=False, default="clean", server_default="clean")
     cover_note = Column(Text, nullable=True)
     recruiter_notes = Column(Text, nullable=True)
 

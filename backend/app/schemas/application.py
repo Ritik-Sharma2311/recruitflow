@@ -12,6 +12,9 @@ class ApplicationOut(BaseModel):
     # (it's an internal detail and a minor info leak). Use
     # GET /api/applications/{id}/cv to fetch the actual file.
     cover_note: str | None
+    # pending | clean | infected | failed. A CV can only be downloaded once
+    # this is "clean".
+    cv_scan_status: str = "clean"
     created_at: datetime
     candidate_name: str | None = None
     candidate_email: str | None = None
