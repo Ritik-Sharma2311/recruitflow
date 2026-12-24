@@ -19,6 +19,7 @@ os.environ["LINKEDIN_MOCK_DELAY_SECONDS"] = "0"
 # Tests must not pick up real LinkedIn credentials from a local backend/.env.
 for _name in ("LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET", "LINKEDIN_ACCESS_TOKEN", "LINKEDIN_ORGANIZATION_ID"):
     os.environ[_name] = ""
+os.environ["CLOUD_SCAN_API_KEY"] = ""  # never pick up a real key from a local .env
 os.environ["LINKEDIN_AUTHOR_TYPE"] = "organization"
 os.environ["LINKEDIN_VISIBILITY"] = "CONNECTIONS"
 

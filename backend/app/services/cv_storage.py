@@ -1,11 +1,13 @@
 """
 Where CVs are stored and how they get virus-scanned.
 
-Two interchangeable backends, picked by CV_SCAN_MODE:
+Interchangeable backends, picked by CV_SCAN_MODE:
 
 * S3Storage: the CV goes to a private S3 bucket and AWS GuardDuty Malware
   Protection scans it. The scan is asynchronous, so a fresh upload is
   "pending" until GuardDuty tags the object.
+* ApiScanStorage: the CV is scanned synchronously by a hosted scanning API,
+  then saved to local disk.
 * LocalDiskStorage: the CV goes to local disk after a synchronous ClamAV
   scan (the original setup, kept as an opt-in fallback).
 
@@ -61,9 +63,12 @@ class LocalDiskStorage:
     name = "local"
     initial_status = ScanStatus.CLEAN  # scanned before it is written
 
-    def save(self, content: bytes, content_type: str, candidate_id: uuid.UUID, ext: str) -> str:
+    def _scan(self, content: bytes, content_type: str, ext: str) -> None:
         # Raises UnsafeFileError if infected, unscannable or the scanner is down.
         scan_for_viruses(content, settings.CLAMD_HOST, settings.CLAMD_PORT, settings.CLAMD_TIMEOUT_SECONDS)
+
+    def save(self, content: bytes, content_type: str, candidate_id: uuid.UUID, ext: str) -> str:
+        self._scan(content, content_type, ext)
         os.makedirs(settings.CV_UPLOAD_DIR, exist_ok=True)
         path = os.path.join(settings.CV_UPLOAD_DIR, f"{candidate_id}_{uuid.uuid4().hex}{ext}")
         with open(path, "wb") as out:
@@ -86,6 +91,20 @@ class LocalDiskStorage:
 
     def is_available(self) -> bool:
         return clamav_is_available(settings.CLAMD_HOST, settings.CLAMD_PORT, timeout=2)
+
+
+class ApiScanStorage(LocalDiskStorage):
+    """Local disk like LocalDiskStorage, but the scan is done by a hosted API."""
+
+    def _scan(self, content: bytes, content_type: str, ext: str) -> None:
+        from app.services.cloud_scan import scan_with_api
+
+        scan_with_api(content, content_type, ext)
+
+    def is_available(self) -> bool:
+        # Only checks that a key is set. Pinging the API would use up the
+        # provider's call quota on every health check.
+        return bool(settings.CLOUD_SCAN_API_KEY)
 
 
 @lru_cache(maxsize=1)
@@ -190,6 +209,8 @@ def get_storage():
     mode = settings.CV_SCAN_MODE.lower()
     if mode == "s3":
         return S3Storage()
+    if mode == "api":
+        return ApiScanStorage()
     if mode == "clamav":
         return LocalDiskStorage()
-    raise CvStorageError(f"Unknown CV_SCAN_MODE '{settings.CV_SCAN_MODE}' (use 's3' or 'clamav')")
+    raise CvStorageError(f"Unknown CV_SCAN_MODE '{settings.CV_SCAN_MODE}' (use 's3', 'api' or 'clamav')")

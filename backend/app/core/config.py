@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     #             Protection scans each object (asynchronously, so a new CV
     #             is "pending" for a few seconds). Needs no scanner on this
     #             server. See S3_BUCKET below.
+    #   "api":    CVs go to local disk after a hosted scanning API (Cloudmersive)
+    #             says they are clean. Nothing heavy to run; needs an API key.
     #   "clamav": CVs go to local disk and are scanned synchronously by a
     #             clamd daemon (docker compose --profile clamav up -d).
     CV_SCAN_MODE: str = "s3"
@@ -51,6 +53,13 @@ class Settings(BaseSettings):
     # background for this long, every CV_SCAN_POLL_INTERVAL_SECONDS.
     CV_SCAN_POLL_SECONDS: float = 90
     CV_SCAN_POLL_INTERVAL_SECONDS: float = 3
+
+    # api mode: a hosted virus-scanning API. The key is sent in an "Apikey"
+    # header; the file goes to the provider over HTTPS and is refused unless the
+    # reply says it is clean. Free keys allow one request at a time.
+    CLOUD_SCAN_API_KEY: str = ""
+    CLOUD_SCAN_URL: str = "https://api.cloudmersive.com/virus/scan/file"
+    CLOUD_SCAN_TIMEOUT_SECONDS: float = 30
 
     # clamav mode: the clamd daemon. Uploads are rejected if it is unreachable.
     CLAMD_HOST: str = "clamav"
