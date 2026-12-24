@@ -199,7 +199,7 @@ uploads get real checks, not just a client-supplied label:
 ### Option A — Docker (recommended)
 
 ```bash
-cd backend && cp .env.example .env   # edit SECRET_KEY at minimum
+cd backend && cp .env.example .env   # set a random SECRET_KEY (32+ characters) or the server won't start
 cd ..
 docker compose up --build
 ```
@@ -299,6 +299,11 @@ Every source ends up as the same `Application` row (with a `source` of
   be filed by hand. Newsletters, auto-replies and no-reply senders are skipped.
   A message stays unread (and is retried) while the scanner is down. Set
   `INBOX_RECRUITER_EMAIL` if there is more than one recruiter.
+  `INBOX_START_DATE` (YYYY-MM-DD) leaves older unread mail alone.
+
+Recruiters can close and reopen a job from its page, and delete an applicant
+together with their CV. Set `SIGNUP_CODE` to stop strangers creating accounts.
+After pulling new dependencies, run `docker compose up -d --build -V`.
 - **LinkedIn comments**: "Sync comments" on a job adds each commenter as an
   applicant, with the comment as the note and any email, phone or profile
   link in it filled in. LinkedIn only allows apps to read comments with the
