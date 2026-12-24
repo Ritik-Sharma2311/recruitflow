@@ -434,6 +434,7 @@ button { font-family: inherit; }
 .alert-danger { background: var(--danger-soft); color: var(--danger); }
 .alert-warning { background: var(--warning-soft); color: var(--warning); }
 .alert-info { background: var(--info-soft); color: var(--info); }
+.alert-success { background: var(--success-soft); color: var(--success); }
 
 /* -------------------------------------------------------------- toasts -- */
 
@@ -538,4 +539,22 @@ button { font-family: inherit; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+
+/* ---- Public pages (job list and apply form) ---- */
+.public-shell { min-height: 100vh; background: var(--bg); }
+.public-bar { display: flex; align-items: center; justify-content: space-between; padding: 0.9rem 2.25rem; border-bottom: 1px solid var(--border); background: var(--surface); }
+.public-content { width: 100%; max-width: 1180px; margin: 0 auto; padding: 2rem 2.25rem 4rem; }
+.apply-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 1.25rem; align-items: start; }
+.form-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+.hp-field { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.profile-row { display: flex; justify-content: space-between; gap: 1rem; padding: 0.55rem 0; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
+.profile-row:last-child { border-bottom: none; }
+.profile-label { color: var(--text-muted); display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; }
+.profile-value { text-align: right; word-break: break-word; }
+.code-hint { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem 0.8rem; font-size: 0.78rem; margin-bottom: 0.75rem; white-space: pre-wrap; }
+@media (max-width: 860px) {
+  .apply-grid, .form-two { grid-template-columns: 1fr; }
+  .public-bar, .public-content { padding-left: 1rem; padding-right: 1rem; }
 }

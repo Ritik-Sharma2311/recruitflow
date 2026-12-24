@@ -7,11 +7,6 @@ import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { errorMessage } from "../utils/format";
 
-const ROLES = [
-  { value: "candidate", icon: "user", title: "I'm job hunting", text: "Browse roles and apply with your CV" },
-  { value: "recruiter", icon: "briefcase", title: "I'm hiring", text: "Post jobs and manage candidates" },
-];
-
 function passwordScore(pw) {
   let score = 0;
   if (pw.length >= 8) score += 1;
@@ -29,7 +24,7 @@ const STRENGTH = [
 ];
 
 export default function Signup() {
-  const [form, setForm] = useState({ full_name: "", email: "", password: "", role: "candidate", company_name: "", headline: "" });
+  const [form, setForm] = useState({ full_name: "", email: "", password: "", role: "recruiter", company_name: "" });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const { signup } = useAuth();
@@ -57,20 +52,8 @@ export default function Signup() {
   return (
     <AuthShell>
       <form className="auth-form" onSubmit={handleSubmit}>
-        <h2>Create your account</h2>
-        <p className="sub">It takes less than a minute.</p>
-
-        <div className="role-cards" role="radiogroup" aria-label="Account type">
-          {ROLES.map((r) => (
-            <button key={r.value} type="button" role="radio" aria-checked={form.role === r.value}
-              className={`role-card ${form.role === r.value ? "active" : ""}`}
-              onClick={() => setForm({ ...form, role: r.value })}>
-              <span className="ico"><Icon name={r.icon} size={17} /></span>
-              <strong>{r.title}</strong>
-              <span>{r.text}</span>
-            </button>
-          ))}
-        </div>
+        <h2>Create a recruiter account</h2>
+        <p className="sub">Applicants don't need one: they apply straight from your job page.</p>
 
         <label className="field">
           <span className="field-label">Full name</span>
@@ -80,24 +63,14 @@ export default function Signup() {
           </div>
         </label>
 
-        {form.role === "recruiter" ? (
-          <label className="field">
-            <span className="field-label">Company name</span>
-            <div className="input-icon">
-              <Icon name="building" size={16} />
-              <input className="input" value={form.company_name} onChange={update("company_name")} placeholder="Acme Corp" required />
-            </div>
-            <span className="field-hint">Shown on your job posts and LinkedIn posts.</span>
-          </label>
-        ) : (
-          <label className="field">
-            <span className="field-label">Headline <span className="faint">(optional)</span></span>
-            <div className="input-icon">
-              <Icon name="sparkles" size={16} />
-              <input className="input" value={form.headline} onChange={update("headline")} placeholder="Frontend developer · 3 yrs React" />
-            </div>
-          </label>
-        )}
+        <label className="field">
+          <span className="field-label">Company name</span>
+          <div className="input-icon">
+            <Icon name="building" size={16} />
+            <input className="input" value={form.company_name} onChange={update("company_name")} placeholder="Acme Corp" required />
+          </div>
+          <span className="field-hint">Shown on your job posts and LinkedIn posts.</span>
+        </label>
 
         <label className="field">
           <span className="field-label">Email</span>

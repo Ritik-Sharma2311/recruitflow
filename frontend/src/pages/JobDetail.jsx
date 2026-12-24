@@ -6,11 +6,14 @@ import Avatar from "../components/Avatar";
 import EmptyState from "../components/EmptyState";
 import Icon from "../components/Icon";
 import LinkedInPostCard from "../components/LinkedInPostCard";
+import ApplicantProfile from "../components/ApplicantProfile";
 import ScanBadge, { cvBlockedReason, isCvReady } from "../components/ScanBadge";
+import SourceBadge from "../components/SourceBadge";
 import Sheet from "../components/Sheet";
 import { useToast } from "../context/ToastContext";
 import { errorMessage, stageColor, timeAgo } from "../utils/format";
 import { usePollWhilePending } from "../utils/scan";
+import LinkedInComments from "../components/LinkedInComments";
 
 function CandidateCard({ app, stages, onMove, onOpen, onDownload, dragging, setDragging }) {
   return (
@@ -32,9 +35,10 @@ function CandidateCard({ app, stages, onMove, onOpen, onDownload, dragging, setD
         <Avatar name={app.candidate_name} seed={app.candidate_email} size="sm" />
         <div style={{ minWidth: 0 }}>
           <div className="name">{app.candidate_name || "Candidate"}</div>
-          <div className="email">{app.candidate_email}</div>
+          <div className="email">{app.candidate_email || "No email"}</div>
         </div>
       </div>
+      {app.source !== "website" && <div style={{ marginTop: "0.4rem" }}><SourceBadge source={app.source} demo={app.is_demo} /></div>}
       <div className="cand-card-actions" onClick={(e) => e.stopPropagation()}>
         <select
           className="select"
@@ -193,7 +197,7 @@ export default function JobDetail() {
 
         {total === 0 ? (
           <EmptyState icon="users" title="No applicants yet">
-            Candidates who apply will appear here in the first stage. Your LinkedIn post below helps get the word out.
+            Applicants from the website, email and LinkedIn comments appear here in the first stage. Share the apply link or sync your LinkedIn comments.
           </EmptyState>
         ) : (
           <div className="kanban">
@@ -257,7 +261,10 @@ export default function JobDetail() {
           </div>
         </div>
 
-        <LinkedInPostCard jobId={jobId} />
+        <div className="stack" style={{ gap: "1.1rem" }}>
+          <LinkedInPostCard jobId={jobId} />
+          <LinkedInComments jobId={jobId} onImported={reloadApplications} />
+        </div>
       </div>
 
       <Sheet
@@ -266,25 +273,14 @@ export default function JobDetail() {
         variant="drawer"
         title={selected?.candidate_name || "Candidate"}
         subtitle={`Applied ${timeAgo(selected?.created_at)} for ${job.title}`}
-        footer={selected && (
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => handleDownload(selected)}
-            disabled={!isCvReady(selected)}
-            title={isCvReady(selected) ? undefined : cvBlockedReason(selected)}
-          >
-            <Icon name="download" size={16} /> Download CV
-          </button>
-        )}
       >
         {selected && (
           <div className="stack" style={{ gap: "1.25rem" }}>
             <div className="row" style={{ gap: "0.9rem" }}>
-              <Avatar name={selected.candidate_name} seed={selected.candidate_email} size="lg" />
+              <Avatar name={selected.candidate_name} seed={selected.candidate_email || selected.id} size="lg" />
               <div>
                 <div style={{ fontWeight: 700, fontSize: "1.05rem" }}>{selected.candidate_name}</div>
-                <a href={`mailto:${selected.candidate_email}`} className="small row"><Icon name="mail" size={14} />{selected.candidate_email}</a>
+                <div className="muted small">{selected.current_company || selected.location || "Applicant"}</div>
               </div>
             </div>
 
@@ -302,23 +298,7 @@ export default function JobDetail() {
               </div>
             </div>
 
-            <div>
-              <div className="field-label" style={{ marginBottom: "0.5rem" }}>Cover note</div>
-              <div className="card" style={{ background: "var(--surface-2)", padding: "1rem" }}>
-                <p className={selected.cover_note ? "" : "faint"} style={{ whiteSpace: "pre-wrap" }}>
-                  {selected.cover_note || "No cover note."}
-                </p>
-              </div>
-            </div>
-
-            <div className="security-note">
-              <Icon name="shield" size={18} />
-              <span>
-                {selected.cv_scan_status === "clean"
-                  ? "This CV passed the file-type check and a malware scan."
-                  : cvBlockedReason(selected)}
-              </span>
-            </div>
+            <ApplicantProfile app={{ ...selected, job_title: job.title }} onDownload={handleDownload} />
           </div>
         )}
       </Sheet>

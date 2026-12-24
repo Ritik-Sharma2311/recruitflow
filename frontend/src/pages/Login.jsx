@@ -23,9 +23,8 @@ export default function Login() {
     setError(null);
     setLoading(true);
     try {
-      const role = await login(email, password);
-      
-      navigate(role === "recruiter" ? "/recruiter" : "/jobs");
+      await login(email, password);
+      navigate("/recruiter");
     } catch (err) {
       const status = err.response?.status;
       // Lockout and rate limiting are security features, so explain them
@@ -42,7 +41,7 @@ export default function Login() {
     <AuthShell>
       <form className="auth-form" onSubmit={handleSubmit}>
         <h2>Log in to RecruitFlow</h2>
-        <p className="sub">Log in to manage your hiring pipeline or track your applications.</p>
+        <p className="sub">Recruiters log in here to manage jobs, the inbox and the hiring pipeline.</p>
 
         <label className="field">
           <span className="field-label">Email</span>
@@ -70,7 +69,7 @@ export default function Login() {
         </button>
 
         <p className="muted small" style={{ textAlign: "center", marginTop: "1.5rem" }}>
-          New to RecruitFlow? <Link to="/signup">Create an account</Link>
+          New recruiter? <Link to="/signup">Create an account</Link> · Looking for a job? <Link to="/jobs">See open roles</Link>
         </p>
         <p className="faint small row" style={{ justifyContent: "center", marginTop: "1rem" }}>
           <Icon name="shield" size={14} /> Protected by account lockout and rate limiting

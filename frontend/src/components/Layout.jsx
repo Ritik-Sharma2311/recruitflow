@@ -4,15 +4,11 @@ import { useAuth } from "../context/AuthContext";
 import Avatar from "./Avatar";
 import Icon from "./Icon";
 
-const NAV = {
-  recruiter: [
-    { to: "/recruiter", label: "Dashboard", icon: "grid", end: true },
-  ],
-  candidate: [
-    { to: "/jobs", label: "Find jobs", icon: "search" },
-    { to: "/my-applications", label: "My applications", icon: "file" },
-  ],
-};
+const NAV = [
+  { to: "/recruiter", label: "Dashboard", icon: "grid", end: true },
+  { to: "/recruiter/inbox", label: "Inbox", icon: "inbox" },
+  { to: "/jobs", label: "Public job page", icon: "external" },
+];
 
 function Brand() {
   return (
@@ -24,7 +20,7 @@ function Brand() {
 }
 
 export default function Layout() {
-  const { role, user, logout } = useAuth();
+  const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
@@ -40,8 +36,8 @@ export default function Layout() {
     <div className="app-shell">
       <aside className={`sidebar ${open ? "open" : ""}`}>
         <Brand />
-        <div className="nav-section">{role === "recruiter" ? "Hiring" : "Job search"}</div>
-        {(NAV[role] || []).map((item) => (
+        <div className="nav-section">Hiring</div>
+        {NAV.map((item) => (
           <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}>
             <Icon name={item.icon} />
             {item.label}
@@ -53,21 +49,17 @@ export default function Layout() {
           <Icon name="shield" />
           CVs virus-scanned
         </div>
-        {role === "recruiter" && (
-          <div className="nav-item" style={{ cursor: "default" }} title="New jobs are shared on LinkedIn automatically">
-            <Icon name="linkedin" />
-            LinkedIn auto-post
-          </div>
-        )}
+        <div className="nav-item" style={{ cursor: "default" }} title="New jobs are shared on LinkedIn automatically">
+          <Icon name="linkedin" />
+          LinkedIn auto-post
+        </div>
 
         <div className="sidebar-footer">
           <div className="user-card">
             <Avatar name={user?.full_name || "?"} seed={user?.email} />
             <div className="meta">
               <div className="name">{user?.full_name || "Loading…"}</div>
-              <span className={`pill ${role === "recruiter" ? "pill-primary" : "pill-info"}`}>
-                {role === "recruiter" ? user?.company_name || "Recruiter" : "Candidate"}
-              </span>
+              <span className="pill pill-primary">{user?.company_name || "Recruiter"}</span>
             </div>
             <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={handleLogout} title="Log out" aria-label="Log out">
               <Icon name="logout" size={16} />

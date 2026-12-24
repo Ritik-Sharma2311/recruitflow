@@ -7,13 +7,15 @@ import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import RecruiterDashboard from "./pages/RecruiterDashboard";
 import JobDetail from "./pages/JobDetail";
-import CandidateJobs from "./pages/CandidateJobs";
-import CandidateApplications from "./pages/CandidateApplications";
+import PublicJobs from "./pages/PublicJobs";
+import ApplyPage from "./pages/ApplyPage";
+import Inbox from "./pages/Inbox";
 
+// Applicants have no accounts: the front door is the public job list.
+// Recruiters who are logged in go straight to their dashboard.
 function Home() {
-  const { isAuthenticated, role } = useAuth();
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
-  return <Navigate to={role === "recruiter" ? "/recruiter" : "/jobs"} replace />;
+  const { isAuthenticated } = useAuth();
+  return <Navigate to={isAuthenticated ? "/recruiter" : "/jobs"} replace />;
 }
 
 export default function App() {
@@ -23,17 +25,15 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/" element={<Home />} />
+            <Route path="/jobs" element={<PublicJobs />} />
+            <Route path="/apply/:jobId" element={<ApplyPage />} />
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
 
             <Route element={<ProtectedRoute requiredRole="recruiter"><Layout /></ProtectedRoute>}>
               <Route path="/recruiter" element={<RecruiterDashboard />} />
+              <Route path="/recruiter/inbox" element={<Inbox />} />
               <Route path="/recruiter/jobs/:jobId" element={<JobDetail />} />
-            </Route>
-
-            <Route element={<ProtectedRoute requiredRole="candidate"><Layout /></ProtectedRoute>}>
-              <Route path="/jobs" element={<CandidateJobs />} />
-              <Route path="/my-applications" element={<CandidateApplications />} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />

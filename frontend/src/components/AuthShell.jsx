@@ -4,6 +4,7 @@ import Icon from "./Icon";
 const FEATURES = [
   { icon: "kanban", text: "Drag-and-drop hiring pipeline" },
   { icon: "linkedin", text: "Jobs auto-posted to LinkedIn" },
+  { icon: "inbox", text: "Website, email and LinkedIn applicants in one inbox" },
   { icon: "shield", text: "Every CV virus-scanned before you open it" },
 ];
 
