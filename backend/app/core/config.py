@@ -27,9 +27,32 @@ class Settings(BaseSettings):
     CV_UPLOAD_DIR: str = "uploads/cvs"
     MAX_CV_SIZE_MB: int = 5
 
-    # Virus scanning (ClamAV via clamd). Mandatory: every CV upload is
-    # scanned and uploads are rejected if clamd can't be reached. See the
-    # `clamav` service in docker-compose.yml.
+    # How uploaded CVs are stored and virus-scanned. Every CV is scanned and
+    # nothing is served until its scan says clean (unknown = blocked).
+    #   "s3":     CVs go to a private S3 bucket and AWS GuardDuty Malware
+    #             Protection scans each object (asynchronously, so a new CV
+    #             is "pending" for a few seconds). Needs no scanner on this
+    #             server. See S3_BUCKET below.
+    #   "clamav": CVs go to local disk and are scanned synchronously by a
+    #             clamd daemon (docker compose --profile clamav up -d).
+    CV_SCAN_MODE: str = "s3"
+
+    # s3 mode. Leave the AWS keys empty to use the default AWS credential
+    # chain (an IAM role on EC2/ECS/Lambda); set them for local development.
+    S3_BUCKET: str = ""
+    S3_CV_PREFIX: str = "cvs/"
+    AWS_REGION: str = ""
+    AWS_ACCESS_KEY_ID: str = ""
+    AWS_SECRET_ACCESS_KEY: str = ""
+    # A CV still unscanned after this long is treated as failed (the usual
+    # cause is GuardDuty Malware Protection not enabled on the bucket).
+    CV_SCAN_TIMEOUT_MINUTES: int = 15
+    # After an upload, the server checks for the scan result in the
+    # background for this long, every CV_SCAN_POLL_INTERVAL_SECONDS.
+    CV_SCAN_POLL_SECONDS: float = 90
+    CV_SCAN_POLL_INTERVAL_SECONDS: float = 3
+
+    # clamav mode: the clamd daemon. Uploads are rejected if it is unreachable.
     CLAMD_HOST: str = "clamav"
     CLAMD_PORT: int = 3310
     CLAMD_TIMEOUT_SECONDS: float = 30
