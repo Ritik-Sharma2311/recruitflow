@@ -6,11 +6,14 @@ from slowapi.errors import RateLimitExceeded
 from app.api.auth import limiter, router as auth_router
 from app.api.jobs import router as jobs_router, templates_router
 from app.api.applications import router as applications_router
+from app.api.inbox import router as inbox_router
+from app.api.public import router as public_router
 from app.api.analytics import router as analytics_router
 from app.api.linkedin_oauth import router as linkedin_router
 from app.core.config import settings
 from app.db.migrations import add_missing_columns
 from app.db.session import Base, engine
+from app.services import gmail_inbox
 from app.services.cv_storage import CvStorageError, get_storage
 from app import models  # noqa: F401  (ensures models are registered before create_all)
 
@@ -37,6 +40,8 @@ app.include_router(templates_router)
 app.include_router(applications_router)
 app.include_router(analytics_router)
 app.include_router(linkedin_router)
+app.include_router(public_router)
+app.include_router(inbox_router)
 
 
 @app.on_event("startup")
@@ -44,6 +49,12 @@ def on_startup():
     # For local dev convenience. Use Alembic migrations in real deployments.
     Base.metadata.create_all(bind=engine)
     add_missing_columns(engine)  # columns added after a table already existed
+    gmail_inbox.start_worker()  # watches the hiring mailbox, if one is configured
+
+
+@app.on_event("shutdown")
+def on_shutdown():
+    gmail_inbox.stop_worker()
 
 
 @app.get("/health")
