@@ -9,8 +9,9 @@ from app.api.applications import router as applications_router
 from app.api.analytics import router as analytics_router
 from app.api.linkedin_oauth import router as linkedin_router
 from app.core.config import settings
-from app.core.file_validation import clamav_is_available
+from app.db.migrations import add_missing_columns
 from app.db.session import Base, engine
+from app.services.cv_storage import CvStorageError, get_storage
 from app import models  # noqa: F401  (ensures models are registered before create_all)
 
 app = FastAPI(title=settings.PROJECT_NAME)
@@ -42,14 +43,24 @@ app.include_router(linkedin_router)
 def on_startup():
     # For local dev convenience. Use Alembic migrations in real deployments.
     Base.metadata.create_all(bind=engine)
+    add_missing_columns(engine)  # columns added after a table already existed
 
 
 @app.get("/health")
 def health():
-    # CV uploads are rejected while ClamAV is down, so report it here.
-    clamav_ok = clamav_is_available(settings.CLAMD_HOST, settings.CLAMD_PORT, timeout=2)
-    return {
-        "status": "ok" if clamav_ok else "degraded",
+    # CV uploads are refused while the scanner/storage is unavailable, so
+    # report it here.
+    try:
+        storage = get_storage()
+        scanner_ok = storage.is_available()
+    except CvStorageError:
+        scanner_ok = False
+    body = {
+        "status": "ok" if scanner_ok else "degraded",
         "service": settings.PROJECT_NAME,
-        "clamav": "up" if clamav_ok else "down",
+        "scan_mode": settings.CV_SCAN_MODE,
+        "scanner": "up" if scanner_ok else "down",
     }
+    if settings.CV_SCAN_MODE == "clamav":
+        body["clamav"] = body["scanner"]
+    return body

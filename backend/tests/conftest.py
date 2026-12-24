@@ -12,6 +12,9 @@ os.environ["DATABASE_URL"] = f"sqlite:///{os.path.join(_TMP, 'test.db')}"
 os.environ["CV_UPLOAD_DIR"] = os.path.join(_TMP, "cvs")
 os.environ["SECRET_KEY"] = "test-secret-key"
 os.environ["LINKEDIN_MODE"] = "mock"
+# Most tests exercise the ClamAV-on-local-disk path; the S3 tests switch mode
+# through the `s3_mode` fixture.
+os.environ["CV_SCAN_MODE"] = "clamav"
 os.environ["LINKEDIN_MOCK_DELAY_SECONDS"] = "0"
 # Tests must not pick up real LinkedIn credentials from a local backend/.env.
 for _name in ("LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET", "LINKEDIN_ACCESS_TOKEN", "LINKEDIN_ORGANIZATION_ID"):
@@ -54,6 +57,78 @@ def fake_clamd(monkeypatch):
     FakeClamd.scanned = []
     monkeypatch.setattr(clamd, "ClamdNetworkSocket", FakeClamd)
     return FakeClamd
+
+
+class FakeS3:
+    """Stands in for the boto3 S3 client, including GuardDuty's scan-result tag."""
+
+    def __init__(self):
+        self.objects = {}
+        self.tags = {}
+        self.put_calls = []
+        self.fail_put = None
+        self.fail_tagging = None
+        self.bucket_ok = True
+        self.auto_scan_result = None  # tag to apply at upload time, if any
+
+    @staticmethod
+    def _client_error(code, operation):
+        from botocore.exceptions import ClientError
+
+        return ClientError({"Error": {"Code": code, "Message": code}}, operation)
+
+    def put_object(self, **kwargs):
+        if self.fail_put:
+            raise self.fail_put
+        self.put_calls.append(kwargs)
+        self.objects[kwargs["Key"]] = kwargs["Body"]
+        if self.auto_scan_result:
+            self.tags[kwargs["Key"]] = self.auto_scan_result
+
+    def get_object(self, Bucket, Key):
+        if Key not in self.objects:
+            raise self._client_error("NoSuchKey", "GetObject")
+        return {"Body": io.BytesIO(self.objects[Key])}
+
+    def get_object_tagging(self, Bucket, Key):
+        if self.fail_tagging:
+            raise self.fail_tagging
+        if Key not in self.objects:
+            raise self._client_error("NoSuchKey", "GetObjectTagging")
+        tag_set = []
+        if Key in self.tags:
+            tag_set.append({"Key": "GuardDutyMalwareScanStatus", "Value": self.tags[Key]})
+        return {"TagSet": tag_set}
+
+    def delete_object(self, Bucket, Key):
+        self.objects.pop(Key, None)
+
+    def head_bucket(self, Bucket):
+        if not self.bucket_ok:
+            raise self._client_error("404", "HeadBucket")
+
+    def set_scan_result(self, value):
+        """Pretend GuardDuty finished scanning every object with this result."""
+        for key in self.objects:
+            self.tags[key] = value
+
+
+@pytest.fixture
+def fake_s3():
+    return FakeS3()
+
+
+@pytest.fixture
+def s3_mode(monkeypatch, fake_s3):
+    """Run the app in s3 mode against the fake bucket."""
+    from app.services import cv_storage
+
+    monkeypatch.setattr(settings, "CV_SCAN_MODE", "s3")
+    monkeypatch.setattr(settings, "S3_BUCKET", "test-bucket")
+    monkeypatch.setattr(settings, "S3_CV_PREFIX", "cvs/")
+    monkeypatch.setattr(settings, "CV_SCAN_POLL_SECONDS", 0)  # one check, no waiting
+    monkeypatch.setattr(cv_storage, "_s3_client", lambda: fake_s3)
+    return fake_s3
 
 
 @pytest.fixture(autouse=True)

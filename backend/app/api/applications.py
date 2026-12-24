@@ -5,19 +5,20 @@ plus the hiring-pipeline "checkpoint" moves a recruiter makes afterwards.
 import os
 import uuid
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Response, UploadFile, status
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import get_current_user, require_candidate, require_recruiter
 from app.core.config import settings
-from app.core.file_validation import UnsafeFileError, scan_for_viruses, verify_file_signature
+from app.core.file_validation import UnsafeFileError, verify_file_signature
 from app.db.session import get_db
 from app.models.application import Application, ApplicationStageHistory
 from app.models.job import Job
 from app.models.pipeline import PipelineStage
 from app.models.user import User, UserRole
 from app.schemas.application import ApplicationOut, PipelineStageOut, StageMoveRequest
+from app.services.cv_scan import refresh_pending, refresh_scan_status, wait_for_scan
+from app.services.cv_storage import CvNotFound, CvStorageError, ScanStatus, get_storage, storage_by_name
 
 router = APIRouter(prefix="/api/applications", tags=["applications"])
 
@@ -31,7 +32,8 @@ ALLOWED_CV_TYPES = {
 }
 
 
-def _save_cv(file: UploadFile, candidate_id: uuid.UUID) -> str:
+def _validated_cv(file: UploadFile) -> bytes:
+    """Read the upload and run the cheap checks (type, size, real file signature)."""
     if file.content_type not in ALLOWED_CV_TYPES:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "CV must be a PDF or Word document")
 
@@ -46,30 +48,32 @@ def _save_cv(file: UploadFile, candidate_id: uuid.UUID) -> str:
     if not content:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Uploaded file is empty")
 
-    # 1) Magic-byte check: is this file what it claims to be, regardless of
-    #    the (attacker-controlled) Content-Type header or filename?
+    # Magic-byte check: is this file what it claims to be, regardless of the
+    # (attacker-controlled) Content-Type header or filename?
     try:
         verify_file_signature(content, file.content_type)
     except UnsafeFileError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    return content
 
-    # 2) Mandatory virus/malware scan (ClamAV). Rejects the upload if the
-    #    file is infected or the scanner can't vouch for it.
+
+def _store_cv(storage, content: bytes, content_type: str, candidate_id: uuid.UUID) -> str:
+    """
+    Hand the CV to the storage backend. With ClamAV this also scans it and
+    refuses infected files; with S3 the scan happens afterwards.
+    """
+    ext = ALLOWED_CV_TYPES[content_type]
     try:
-        scan_for_viruses(content, settings.CLAMD_HOST, settings.CLAMD_PORT, settings.CLAMD_TIMEOUT_SECONDS)
+        return storage.save(content, content_type, candidate_id, ext)
     except UnsafeFileError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
-
-    os.makedirs(settings.CV_UPLOAD_DIR, exist_ok=True)
-    ext = ALLOWED_CV_TYPES[file.content_type]
-    dest_path = os.path.join(settings.CV_UPLOAD_DIR, f"{candidate_id}_{uuid.uuid4().hex}{ext}")
-    with open(dest_path, "wb") as out:
-        out.write(content)
-    return dest_path
+    except CvStorageError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
 
 
 @router.post("", response_model=ApplicationOut, status_code=status.HTTP_201_CREATED)
 def apply_to_job(
+    background_tasks: BackgroundTasks,
     job_id: uuid.UUID = Form(...),
     cover_note: str | None = Form(None),
     cv: UploadFile = File(...),
@@ -95,7 +99,12 @@ def apply_to_job(
         .first()
     )
 
-    cv_path = _save_cv(cv, candidate.id)
+    content = _validated_cv(cv)
+    try:
+        storage = get_storage()
+    except CvStorageError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+    cv_path = _store_cv(storage, content, cv.content_type, candidate.id)
 
     try:
         application = Application(
@@ -103,6 +112,8 @@ def apply_to_job(
             candidate_id=candidate.id,
             current_stage_id=first_stage.id if first_stage else None,
             cv_file_path=cv_path,
+            cv_storage=storage.name,
+            cv_scan_status=storage.initial_status.value,
             cover_note=cover_note,
         )
         db.add(application)
@@ -119,25 +130,29 @@ def apply_to_job(
 
         db.commit()
     except Exception:
-        # Don't leave an orphaned CV on disk with no application pointing at it.
+        # Don't leave an orphaned CV in storage with no application pointing at it.
         db.rollback()
-        if os.path.exists(cv_path):
-            os.remove(cv_path)
+        storage.delete(cv_path)
         raise
 
     db.refresh(application)
+    if storage.initial_status == ScanStatus.PENDING:
+        # Pick up the scan result as soon as the scanner has it.
+        background_tasks.add_task(wait_for_scan, application.id)
     return application
 
 
 @router.get("/me", response_model=list[ApplicationOut])
 def my_applications(candidate: User = Depends(require_candidate), db: Session = Depends(get_db)):
-    return (
+    applications = (
         db.query(Application)
         .options(selectinload(Application.job), selectinload(Application.current_stage))
         .filter(Application.candidate_id == candidate.id)
         .order_by(Application.created_at.desc())
         .all()
     )
+    refresh_pending(applications, db)
+    return applications
 
 
 @router.get("/job/{job_id}", response_model=list[ApplicationOut])
@@ -149,13 +164,15 @@ def applications_for_job(
     job = db.query(Job).filter(Job.id == job_id, Job.recruiter_id == recruiter.id).first()
     if not job:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Job not found")
-    return (
+    applications = (
         db.query(Application)
         .options(selectinload(Application.candidate), selectinload(Application.current_stage))
         .filter(Application.job_id == job_id)
         .order_by(Application.created_at.desc())
         .all()
     )
+    refresh_pending(applications, db)
+    return applications
 
 
 @router.get("/job/{job_id}/stages", response_model=list[PipelineStageOut])
@@ -191,16 +208,32 @@ def download_cv(
     if not (is_owning_recruiter or is_owning_candidate):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Not authorized to access this file")
 
-    if not os.path.exists(application.cv_file_path):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "CV file missing from storage")
+    # Only a CV the scanner has cleared is ever served. Pending, failed and
+    # infected files are all refused.
+    scan = refresh_scan_status(application, db)
+    if scan == ScanStatus.PENDING:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This CV is still being scanned for viruses. Try again in a moment.")
+    if scan == ScanStatus.INFECTED:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This CV was blocked because malware was detected in it.")
+    if scan != ScanStatus.CLEAN:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This CV could not be scanned, so it can't be downloaded.")
+
+    try:
+        data = storage_by_name(application.cv_storage).read(application.cv_file_path)
+    except CvNotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "CV file missing from storage") from exc
+    except CvStorageError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
 
     ext = os.path.splitext(application.cv_file_path)[1]
     media_type = {v: k for k, v in ALLOWED_CV_TYPES.items()}.get(ext, "application/octet-stream")
-    return FileResponse(
-        application.cv_file_path,
+    return Response(
+        content=data,
         media_type=media_type,
-        filename=f"cv{ext}",
-        headers={"X-Content-Type-Options": "nosniff"},
+        headers={
+            "Content-Disposition": f'attachment; filename="cv{ext}"',
+            "X-Content-Type-Options": "nosniff",
+        },
     )
 
 
