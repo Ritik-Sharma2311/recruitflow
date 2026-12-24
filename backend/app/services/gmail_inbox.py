@@ -216,11 +216,11 @@ def _process(db: Session, message: EmailMessage, recruiter: User, result: PollRe
         return True
 
     applicant = intake.Applicant(
-        name=(name or sender.split("@")[0])[:120],
+        name=intake.clean_text(name, 120) or sender.split("@")[0][:120],
         email=sender,
         phone=contacts.get("phone"),
         linkedin_url=contacts.get("linkedin_url"),
-        cover_note=(f"Subject: {subject}\n\n{body}" if subject else body) or None,
+        cover_note=intake.clean_text(f"Subject: {subject}\n\n{body}" if subject else body, MAX_BODY_CHARS + 500, multiline=True),
     )
     try:
         application = intake.create_application(

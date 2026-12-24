@@ -106,3 +106,19 @@ def test_old_candidate_accounts_cannot_log_in(client):
     finally:
         db.close()
     assert login(client, "old@example.com").status_code == 403
+
+
+def test_one_wrong_password_after_a_lock_expires_does_not_lock_again(client, recruiter):
+    from datetime import datetime, timedelta, timezone
+
+    from app.db.session import SessionLocal
+    from app.models.user import User
+
+    for _ in range(5):
+        login(client, "rec@example.com", "wrong")
+    db = SessionLocal()
+    db.query(User).update({"locked_until": datetime.now(timezone.utc) - timedelta(minutes=1)})
+    db.commit()
+    db.close()
+    assert login(client, "rec@example.com", "wrong").status_code == 401
+    assert login(client, "rec@example.com").status_code == 200

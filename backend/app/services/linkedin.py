@@ -264,6 +264,26 @@ def create_pending_post(db, job: Job, company_name: str | None) -> LinkedInPost:
     return post
 
 
+def fail_interrupted_posts() -> None:
+    """
+    Publishing runs in memory, so a restart can leave a post "pending" for good.
+    Mark those failed at startup so the recruiter gets a Retry button. They are
+    not republished automatically: LinkedIn may already have accepted them.
+    Assumes a single backend process.
+    """
+    db = SessionLocal()
+    try:
+        db.query(LinkedInPost).filter(LinkedInPost.status == LinkedInPostStatus.PENDING).update(
+            {
+                "status": LinkedInPostStatus.FAILED,
+                "error": "Interrupted by a server restart. Check LinkedIn before retrying, in case it was published.",
+            }
+        )
+        db.commit()
+    finally:
+        db.close()
+
+
 def publish_job_post(job_id: uuid.UUID) -> None:
     """
     Background task: publish the job's pending LinkedIn post. Runs after the

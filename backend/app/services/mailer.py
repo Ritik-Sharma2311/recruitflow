@@ -24,16 +24,16 @@ def send_mail(to: str, subject: str, body: str) -> bool:
     """Send a plain-text email. Returns False (and logs why) instead of raising: an alert must never break an apply."""
     if not mailbox_configured():
         return False
-    message = EmailMessage()
-    message["From"] = settings.GMAIL_ADDRESS
-    message["To"] = to
-    message["Subject"] = subject
-    message.set_content(body)
     try:
+        message = EmailMessage()
+        message["From"] = settings.GMAIL_ADDRESS
+        message["To"] = to
+        message["Subject"] = " ".join(subject.split())  # a newline would be refused as a header
+        message.set_content(body)
         with _smtp_ssl(settings.SMTP_HOST) as smtp:
             smtp.login(settings.GMAIL_ADDRESS, settings.GMAIL_APP_PASSWORD)
             smtp.send_message(message)
-    except (smtplib.SMTPException, OSError) as exc:
+    except (smtplib.SMTPException, OSError, ValueError) as exc:
         logger.warning("Could not send email to the recruiter: %s", type(exc).__name__)
         return False
     return True

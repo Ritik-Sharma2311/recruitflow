@@ -167,7 +167,7 @@ def apply(
             experience_years=_experience(experience_years),
             location=intake.clean_text(location, 120),
             notice_period=intake.clean_text(notice_period, 60),
-            cover_note=intake.clean_text(cover_note, 2000),
+            cover_note=intake.clean_text(cover_note, 2000, multiline=True),
             linkedin_verified=bool(verified),
         )
     except intake.InvalidApplicant as exc:

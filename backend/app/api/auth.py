@@ -79,9 +79,16 @@ def login(request: Request, payload: LoginRequest, db: Session = Depends(get_db)
             f"{user.locked_until.isoformat()}.",
         )
 
+    if user and user.locked_until:  # the lock has run out: start counting afresh
+        user.failed_login_attempts = 0
+        user.locked_until = None
+        db.commit()
+
     if not user or not verify_password(payload.password, user.hashed_password):
         if user:
-            user.failed_login_attempts += 1
+            # counted in the database, so parallel attempts can't overwrite each other
+            user.failed_login_attempts = User.failed_login_attempts + 1
+            db.commit()
             if user.failed_login_attempts >= settings.MAX_FAILED_LOGIN_ATTEMPTS:
                 user.locked_until = datetime.now(timezone.utc) + timedelta(
                     minutes=settings.LOGIN_LOCKOUT_MINUTES

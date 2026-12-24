@@ -31,6 +31,7 @@ ALLOWED_CV_TYPES = {
 EXTENSION_TYPES = {ext: ctype for ctype, ext in ALLOWED_CV_TYPES.items()}
 
 _email_adapter = TypeAdapter(EmailStr)
+_CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 LINKEDIN_PROFILE = re.compile(
     r"^(?:https?://)?(?:[a-z]{2,3}\.|www\.)?linkedin\.com/(?:in|pub)/([A-Za-z0-9\-_%.]{2,100})/?(?:[?#].*)?$",
     re.IGNORECASE,
@@ -105,8 +106,12 @@ def clean_phone(value: str | None) -> str | None:
     return value[:30]
 
 
-def clean_text(value: str | None, limit: int) -> str | None:
-    value = (value or "").strip()
+def clean_text(value: str | None, limit: int, *, multiline: bool = False) -> str | None:
+    """Trim free text and drop control characters (a NUL byte breaks Postgres, a newline breaks email headers)."""
+    value = _CONTROL_CHARS.sub("", value or "")
+    if not multiline:
+        value = " ".join(value.split())
+    value = value.strip()
     return value[:limit] or None
 
 

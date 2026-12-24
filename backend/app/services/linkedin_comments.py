@@ -160,11 +160,11 @@ def _applicant_from_comment(comment: RawComment) -> intake.Applicant:
         except intake.InvalidApplicant:
             profile = None
     return intake.Applicant(
-        name=(comment.name or "LinkedIn member")[:120],
+        name=intake.clean_text(comment.name, 120) or "LinkedIn member",
         email=contacts.get("email"),
         phone=contacts.get("phone"),
         linkedin_url=profile or contacts.get("linkedin_url"),
-        cover_note=f"Commented on the LinkedIn post:\n\n{comment.text[:2000]}",
+        cover_note=intake.clean_text(f"Commented on the LinkedIn post:\n\n{comment.text[:2000]}", 2100, multiline=True),
     )
 
 

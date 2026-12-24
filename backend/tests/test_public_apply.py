@@ -184,3 +184,32 @@ def test_linkedin_callback_cancel_returns_to_the_form(client, job, monkeypatch):
     res = client.get("/api/linkedin/callback", params={"error": "user_cancelled_login", "state": state}, follow_redirects=False)
     assert res.status_code == 302
     assert f"/apply/{job['id']}" in res.headers["location"] and "linkedin=cancelled" in res.headers["location"]
+
+
+def test_odd_characters_in_a_name_are_cleaned_and_the_alert_still_works(client, recruiter, job, monkeypatch):
+    from app.core.config import settings
+    from app.services import mailer
+
+    sent = []
+
+    class Smtp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def login(self, *a):
+            pass
+
+        def send_message(self, message):
+            sent.append(message["Subject"])
+
+    monkeypatch.setattr(settings, "GMAIL_ADDRESS", "hiring@example.com")
+    monkeypatch.setattr(settings, "GMAIL_APP_PASSWORD", "x")
+    monkeypatch.setattr(mailer, "_smtp_ssl", lambda *a: Smtp())
+    who = {"full_name": "Asha\x00 \r\nRao", "email": "asha@example.com"}
+    assert apply(client, who, job["id"], content=None).status_code == 201
+    assert applicants_of(client, recruiter, job["id"])[0]["candidate_name"] == "Asha Rao"
+    assert sent == ["New applicant: Asha Rao (Backend Engineer)"]
+    assert mailer.send_mail("a@example.com", "two\nlines", "b") is True

@@ -13,7 +13,7 @@ from app.api.linkedin_oauth import router as linkedin_router
 from app.core.config import settings
 from app.db.migrations import add_missing_columns
 from app.db.session import Base, engine
-from app.services import gmail_inbox
+from app.services import gmail_inbox, linkedin
 from app.services.cv_storage import CvStorageError, get_storage
 from app import models  # noqa: F401  (ensures models are registered before create_all)
 
@@ -49,6 +49,7 @@ def on_startup():
     # For local dev convenience. Use Alembic migrations in real deployments.
     Base.metadata.create_all(bind=engine)
     add_missing_columns(engine)  # columns added after a table already existed
+    linkedin.fail_interrupted_posts()
     gmail_inbox.start_worker()  # watches the hiring mailbox, if one is configured
 
 

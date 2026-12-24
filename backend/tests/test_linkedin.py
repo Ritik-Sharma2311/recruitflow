@@ -249,3 +249,20 @@ def test_gives_up_after_a_few_versions():
     client = httpx.Client(transport=httpx.MockTransport(handler))
     with pytest.raises(LinkedInPublishError, match="426"):
         LinkedInApiPublisher("t", "42", "202610", client=client).publish("hi")
+
+
+def test_a_post_left_pending_by_a_restart_can_be_retried(client, recruiter, job):
+    from fastapi.testclient import TestClient
+
+    from app.db.session import SessionLocal
+    from app.main import app
+    from app.models.linkedin import LinkedInPost, LinkedInPostStatus
+
+    db = SessionLocal()
+    db.query(LinkedInPost).update({"status": LinkedInPostStatus.PENDING})
+    db.commit()
+    db.close()
+    with TestClient(app) as restarted:
+        post = restarted.get(f"/api/jobs/{job['id']}/linkedin", headers=recruiter).json()
+        assert post["status"] == "failed" and "restart" in post["error"]
+        assert restarted.post(f"/api/jobs/{job['id']}/linkedin/retry", headers=recruiter).status_code == 200
