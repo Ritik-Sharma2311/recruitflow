@@ -14,7 +14,7 @@ function Row({ icon, label, children }) {
 
 // Everything known about one applicant, in one place, whichever way they came
 // in. With no CV, this profile (and the LinkedIn link) is what the recruiter has.
-export default function ApplicantProfile({ app, onDownload }) {
+export default function ApplicantProfile({ app, onDownload, onDelete }) {
   const { have, total } = profileCompleteness(app);
   const requestLink = !app.has_cv ? requestCvLink(app, app.job_title) : null;
 
@@ -23,6 +23,7 @@ export default function ApplicantProfile({ app, onDownload }) {
       <div className="row wrap" style={{ gap: "0.5rem" }}>
         <SourceBadge source={app.source} demo={app.is_demo} />
         {app.linkedin_verified && <span className="pill pill-success"><Icon name="check" size={12} /> LinkedIn verified</span>}
+        {app.source === "email" && <span className="pill pill-warning" title="The From address of an email can be faked">Sender not verified</span>}
         <span className="faint small">{have} of {total} details</span>
       </div>
 
@@ -70,6 +71,13 @@ export default function ApplicantProfile({ app, onDownload }) {
             {requestLink && <a href={requestLink}>Email them to ask for a CV</a>}
           </span>
         </div>
+      )}
+
+      {onDelete && (
+        <button type="button" className="btn btn-ghost btn-sm" style={{ alignSelf: "flex-start", color: "var(--danger)" }}
+          onClick={() => window.confirm(`Delete ${app.candidate_name} and their CV? This can't be undone.`) && onDelete(app)}>
+          Delete applicant
+        </button>
       )}
     </div>
   );

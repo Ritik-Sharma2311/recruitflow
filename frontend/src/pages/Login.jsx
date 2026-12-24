@@ -4,7 +4,6 @@ import AuthShell from "../components/AuthShell";
 import Icon from "../components/Icon";
 import PasswordInput from "../components/PasswordInput";
 import { useAuth } from "../context/AuthContext";
-import { useToast } from "../context/ToastContext";
 import { errorMessage } from "../utils/format";
 
 export default function Login() {
@@ -13,7 +12,6 @@ export default function Login() {
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
   const { login, isAuthenticated } = useAuth();
-  const toast = useToast();
   const navigate = useNavigate();
 
   if (isAuthenticated) return <Navigate to="/" replace />;

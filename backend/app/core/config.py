@@ -15,6 +15,8 @@ class Settings(BaseSettings):
 
     # App
     PROJECT_NAME: str = "RecruitFlow"
+    # Comma-separated addresses the frontend is served from (browser CORS).
+    CORS_ORIGINS: str = "http://localhost:5173"
     ENV: str = "development"
 
     # DB
@@ -144,7 +146,7 @@ class Settings(BaseSettings):
     NOTIFY_ON_NEW_APPLICATION: bool = True
 
     # Public apply form: applications allowed per IP address.
-    PUBLIC_APPLY_RATE_LIMIT: str = "10/hour"
+    PUBLIC_APPLY_RATE_LIMIT: str = "30/hour"
 
 
 settings = Settings()

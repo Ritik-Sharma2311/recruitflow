@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: recruitflow
       POSTGRES_DB: recruitflow
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"  # this machine only
     volumes:
       - pgdata:/var/lib/postgresql/data
     # The backend waits for this, so a first start on a fresh database doesn't

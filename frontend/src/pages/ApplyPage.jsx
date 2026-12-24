@@ -38,6 +38,7 @@ export default function ApplyPage() {
   const cameBack = useRef(false);
   const [file, setFile] = useState(null);
   const [linkedinToken, setLinkedinToken] = useState(null);
+  const [emailConfirmed, setEmailConfirmed] = useState(false);
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
@@ -62,6 +63,7 @@ export default function ApplyPage() {
     api.get("/api/public/linkedin/profile", { params: { token } })
       .then(({ data }) => {
         setLinkedinToken(token);
+        setEmailConfirmed(!!data.email);
         setForm((f) => ({ ...f, full_name: data.name || f.full_name, email: data.email || f.email }));
       })
       .catch(() => toast.error("LinkedIn sign-in expired", "Please try again or fill in the form."));
@@ -79,7 +81,7 @@ export default function ApplyPage() {
 
   async function applyWithLinkedIn() {
     try {
-      const { data } = await api.get("/api/public/linkedin/start", { params: { job_id: jobId } });
+      const { data } = await api.get("/api/public/linkedin/start", { params: { job_id: jobId }, withCredentials: true });
       sessionStorage.setItem(draftKey, JSON.stringify(form));
       window.location.href = data.url;
     } catch (err) {
@@ -157,7 +159,7 @@ export default function ApplyPage() {
 
           {linkedinToken ? (
             <div className="alert alert-success" style={{ marginBottom: "1rem" }}>
-              <Icon name="linkedin" size={18} /><span>Name and email confirmed by LinkedIn.</span>
+              <Icon name="linkedin" size={18} /><span>{emailConfirmed ? "Name and email" : "Name"} confirmed by LinkedIn.</span>
             </div>
           ) : (
             <button type="button" className="btn btn-secondary btn-block" style={{ marginBottom: "1rem" }} onClick={applyWithLinkedIn}>
@@ -172,7 +174,7 @@ export default function ApplyPage() {
             </label>
             <label className="field">
               <span className="field-label">Email</span>
-              <input className="input" type="email" value={form.email} onChange={update("email")} required readOnly={!!linkedinToken && !!form.email} />
+              <input className="input" type="email" value={form.email} onChange={update("email")} required readOnly={emailConfirmed} />
             </label>
             <label className="field">
               <span className="field-label">Phone <span className="faint">(optional)</span></span>

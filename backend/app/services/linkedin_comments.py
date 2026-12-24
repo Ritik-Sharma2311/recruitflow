@@ -60,7 +60,6 @@ class RawComment:
     name: str | None = None
     profile_url: str | None = None
     actor: str | None = None
-    created_ms: int | None = None
 
 
 @dataclass
@@ -134,7 +133,6 @@ def api_comments(post_urn: str, token: str, author_urn: str | None, client: http
                     ref=f"li:{el.get('commentUrn') or el.get('id')}",
                     text=text,
                     actor=actor,
-                    created_ms=(el.get("created") or {}).get("time"),
                 ))
             total = (body.get("paging") or {}).get("total")
             if len(elements) < PAGE_SIZE or (total is not None and (page + 1) * PAGE_SIZE >= total):

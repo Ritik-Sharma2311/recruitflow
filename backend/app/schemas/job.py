@@ -1,8 +1,12 @@
 import uuid
 from datetime import datetime
-from pydantic import BaseModel
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, StringConstraints
 
 from app.models.job import JobStatus
+
+StageName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class JobTemplateCreate(BaseModel):
@@ -22,13 +26,17 @@ class JobTemplateOut(JobTemplateCreate):
 
 
 class JobCreate(BaseModel):
-    title: str
+    title: str  # may be empty when a template supplies it; checked after that
     description: str
     location: str | None = None
     employment_type: str | None = None
     template_id: uuid.UUID | None = None
     # optional custom checkpoint names; defaults used if omitted
-    pipeline_stages: list[str] | None = None
+    pipeline_stages: list[StageName] | None = None
+
+
+class JobStatusUpdate(BaseModel):
+    status: Literal["open", "closed"]
 
 
 class JobOut(BaseModel):

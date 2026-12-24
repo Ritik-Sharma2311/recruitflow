@@ -3,7 +3,6 @@ starlette==1.11.2
 uvicorn[standard]==0.30.6
 sqlalchemy==2.0.35
 psycopg[binary]==3.2.3
-alembic==1.13.3
 pydantic==2.9.2
 pydantic-settings==2.5.2
 PyJWT==2.15.1

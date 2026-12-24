@@ -18,7 +18,7 @@ def test_applicant_applies_with_pdf(client, recruiter, candidate, job, fake_clam
     assert len(upload_dir_files()) == 1
     assert fake_clamd.scanned == [PDF_BYTES]  # every upload is virus-scanned
 
-    stages = client.get(f"/api/applications/job/{job['id']}/stages").json()
+    stages = client.get(f"/api/applications/job/{job['id']}/stages", headers=recruiter).json()
     [stored] = applicants_of(client, recruiter, job["id"])
     assert stored["current_stage_id"] == stages[0]["id"]  # starts at "Applied"
     assert stored["source"] == "website"
@@ -121,7 +121,7 @@ def test_recruiter_sees_applicants_only_for_own_jobs(client, recruiter, candidat
 
 def test_move_stage_records_history_and_updates_funnel(client, recruiter, candidate, job):
     app_id = apply(client, candidate, job["id"]).json()["id"]
-    stages = client.get(f"/api/applications/job/{job['id']}/stages").json()
+    stages = client.get(f"/api/applications/job/{job['id']}/stages", headers=recruiter).json()
     interview = next(s for s in stages if s["name"] == "Interview")
 
     res = client.patch(f"/api/applications/{app_id}/stage", json={"stage_id": interview["id"]}, headers=recruiter)
@@ -146,7 +146,7 @@ def test_move_stage_records_history_and_updates_funnel(client, recruiter, candid
 
 def test_other_recruiter_cannot_move_stage(client, recruiter, candidate, job):
     app_id = apply(client, candidate, job["id"]).json()["id"]
-    stage_id = client.get(f"/api/applications/job/{job['id']}/stages").json()[1]["id"]
+    stage_id = client.get(f"/api/applications/job/{job['id']}/stages", headers=recruiter).json()[1]["id"]
     other = auth_header(client, "rec2@example.com", "recruiter")
     res = client.patch(f"/api/applications/{app_id}/stage", json={"stage_id": stage_id}, headers=other)
     assert res.status_code == 403
@@ -159,3 +159,13 @@ def test_application_responses_include_readable_names(client, recruiter, candida
     assert row["candidate_email"] == "cand@example.com"
     assert row["current_stage_name"] == "Applied"
     assert row["job_title"] == "Backend Engineer"
+
+
+def test_an_applicant_can_be_deleted_with_their_cv(client, recruiter, candidate, job):
+    from .conftest import auth_header
+
+    application_id = apply(client, candidate, job["id"]).json()["id"]
+    other = auth_header(client, "other@example.com", "recruiter")
+    assert client.delete(f"/api/applications/{application_id}", headers=other).status_code == 403
+    assert client.delete(f"/api/applications/{application_id}", headers=recruiter).status_code == 204
+    assert applicants_of(client, recruiter, job["id"]) == [] and upload_dir_files() == []

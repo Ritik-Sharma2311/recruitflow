@@ -144,7 +144,7 @@ def test_bad_files_never_reach_the_provider(client, candidate, job, api_mode):
 
 def test_health_in_api_mode(client, api_mode, monkeypatch):
     assert client.get("/health").json() == {
-        "status": "ok", "service": "RecruitFlow", "scan_mode": "api", "scanner": "up",
+        "status": "ok", "database": "up", "service": "RecruitFlow", "scan_mode": "api", "scanner": "up",
     }
     monkeypatch.setattr(settings, "CLOUD_SCAN_API_KEY", "")
     body = client.get("/health").json()

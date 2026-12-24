@@ -83,6 +83,17 @@ export default function Inbox() {
     }
   }
 
+  async function remove(app) {
+    try {
+      await api.delete(`/api/applications/${app.id}`);
+      setSelected(null);
+      toast.success("Applicant deleted", app.candidate_name);
+      await load();
+    } catch (err) {
+      toast.error("Couldn't delete", errorMessage(err));
+    }
+  }
+
   async function handleDownload(app) {
     try { await downloadCv(app.id); } catch { toast.error("Couldn't download the CV", "Please try again."); }
   }
@@ -198,7 +209,7 @@ export default function Inbox() {
       <Sheet open={!!selected} onClose={() => setSelected(null)} variant="drawer"
         title={selected?.candidate_name || "Applicant"}
         subtitle={selected && `${timeAgo(selected.created_at)}${selected.job_title ? ` · ${selected.job_title}` : " · not filed under a job yet"}`}>
-        {selected && <ApplicantProfile app={selected} onDownload={handleDownload} />}
+        {selected && <ApplicantProfile app={selected} onDownload={handleDownload} onDelete={remove} />}
       </Sheet>
     </>
   );

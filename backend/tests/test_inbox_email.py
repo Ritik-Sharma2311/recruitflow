@@ -118,7 +118,7 @@ def test_email_that_names_no_job_waits_unassigned_until_filed(client, recruiter,
     assert lead["job_id"] is None and lead["job_title"] is None
 
     # It can't be moved through a pipeline it isn't in...
-    stage = client.get(f"/api/applications/job/{job['id']}/stages").json()[1]["id"]
+    stage = client.get(f"/api/applications/job/{job['id']}/stages", headers=recruiter).json()[1]["id"]
     assert client.patch(f"/api/applications/{lead['id']}/stage", json={"stage_id": stage}, headers=recruiter).status_code == 409
     # ...but can be filed under a job.
     res = client.patch(f"/api/applications/{lead['id']}/assign", json={"job_id": job["id"]}, headers=recruiter)

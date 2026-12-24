@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
+from sqlalchemy import text
 
 from app.api.auth import limiter, router as auth_router
 from app.api.jobs import router as jobs_router, templates_router
@@ -24,7 +25,7 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],  # Vite dev server
+    allow_origins=[origin.strip() for origin in settings.CORS_ORIGINS.split(",") if origin.strip()],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -67,8 +68,15 @@ def health():
         scanner_ok = storage.is_available()
     except CvStorageError:
         scanner_ok = False
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+        database_ok = True
+    except Exception:
+        database_ok = False
     body = {
-        "status": "ok" if scanner_ok else "degraded",
+        "status": "ok" if scanner_ok and database_ok else "degraded",
+        "database": "up" if database_ok else "down",
         "service": settings.PROJECT_NAME,
         "scan_mode": settings.CV_SCAN_MODE,
         "scanner": "up" if scanner_ok else "down",

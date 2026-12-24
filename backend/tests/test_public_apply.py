@@ -92,9 +92,9 @@ def test_public_apply_is_rate_limited(client, job):
     from app.api.auth import limiter
 
     limiter.enabled = True
-    statuses = [apply(client, applicant(f"p{i}@example.com"), job["id"], content=None).status_code for i in range(11)]
-    assert statuses[:10] == [201] * 10
-    assert statuses[10] == 429
+    statuses = [apply(client, applicant(f"p{i}@example.com"), job["id"], content=None).status_code for i in range(31)]
+    assert statuses[:30] == [201] * 30
+    assert statuses[30] == 429
 
 
 def test_public_job_page_only_shows_open_jobs(client, job):
@@ -213,3 +213,11 @@ def test_odd_characters_in_a_name_are_cleaned_and_the_alert_still_works(client, 
     assert applicants_of(client, recruiter, job["id"])[0]["candidate_name"] == "Asha Rao"
     assert sent == ["New applicant: Asha Rao (Backend Engineer)"]
     assert mailer.send_mail("a@example.com", "two\nlines", "b") is True
+
+
+def test_a_typed_email_is_never_marked_linkedin_verified(client, recruiter, job):
+    from app.api.public import sign_profile_token
+
+    who = {"full_name": "x", "email": "typed@example.com"}
+    apply(client, who, job["id"], content=None, linkedin_token=sign_profile_token("Li Person", None))
+    assert applicants_of(client, recruiter, job["id"])[0]["linkedin_verified"] is False

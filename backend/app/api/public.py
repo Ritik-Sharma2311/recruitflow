@@ -15,13 +15,14 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, Response, UploadFile, status
 import jwt
 from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.auth import limiter
+from app.api.linkedin_oauth import remember_browser
 from app.core.config import settings
 from app.core.file_validation import UnsafeFileError
 from app.db.session import get_db
@@ -89,15 +90,17 @@ def read_profile_token(token: str | None) -> dict | None:
 
 
 @router.get("/linkedin/start")
-def start_linkedin_apply(job_id: uuid.UUID, db: Session = Depends(get_db)):
+def start_linkedin_apply(job_id: uuid.UUID, response: Response, db: Session = Depends(get_db)):
     _open_job(db, job_id)
     if not (settings.LINKEDIN_CLIENT_ID and settings.LINKEDIN_CLIENT_SECRET):
         raise HTTPException(status.HTTP_409_CONFLICT, "Apply with LinkedIn isn't set up on this server.")
+    nonce = secrets.token_urlsafe(16)
+    remember_browser(response, APPLY_STATE_PURPOSE, nonce)
     state = jwt.encode(
         {
             "purpose": APPLY_STATE_PURPOSE,
             "job_id": str(job_id),
-            "nonce": secrets.token_urlsafe(8),
+            "nonce": nonce,
             "exp": datetime.now(timezone.utc) + timedelta(minutes=10),
         },
         settings.SECRET_KEY,
@@ -169,7 +172,7 @@ def apply(
             location=intake.clean_text(location, 120),
             notice_period=intake.clean_text(notice_period, 60),
             cover_note=intake.clean_text(cover_note, 2000, multiline=True),
-            linkedin_verified=bool(verified),
+            linkedin_verified=bool(verified and verified.get("email")),
         )
     except intake.InvalidApplicant as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc

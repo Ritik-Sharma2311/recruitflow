@@ -16,7 +16,7 @@ from app.models.job import Job, JobStatus, JobTemplate
 from app.models.linkedin import LinkedInConnection, LinkedInPost, LinkedInPostStatus
 from app.models.pipeline import DEFAULT_STAGES, PipelineStage
 from app.models.user import User
-from app.schemas.job import JobCreate, JobOut, JobTemplateCreate, JobTemplateOut, RecruiterJobOut
+from app.schemas.job import JobCreate, JobOut, JobStatusUpdate, JobTemplateCreate, JobTemplateOut, RecruiterJobOut
 from app.core.config import settings
 from app.schemas.linkedin import LinkedInPostOut
 from app.services import linkedin
@@ -61,6 +61,10 @@ def create_job(
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Template not found")
         title = title or template.title_template
         description = description or template.description_template
+
+    title, description = title.strip(), description.strip()
+    if not title or not description:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "A job needs a title and a description.")
 
     job = Job(
         recruiter_id=recruiter.id,
@@ -125,17 +129,34 @@ def list_my_jobs(recruiter: User = Depends(require_recruiter), db: Session = Dep
 
 
 @router.get("/{job_id}", response_model=JobOut)
-def get_job(job_id: uuid.UUID, db: Session = Depends(get_db)):
-    job = db.query(Job).filter(Job.id == job_id).first()
+def get_job(job_id: uuid.UUID, recruiter: User = Depends(require_recruiter), db: Session = Depends(get_db)):
+    return _own_job(job_id, recruiter, db)
+
+
+def _own_job(job_id: uuid.UUID, recruiter: User, db: Session) -> Job:
+    job = db.query(Job).filter(Job.id == job_id, Job.recruiter_id == recruiter.id).first()
     if not job:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Job not found")
     return job
 
 
+@router.patch("/{job_id}", response_model=JobOut)
+def set_job_status(
+    job_id: uuid.UUID,
+    payload: JobStatusUpdate,
+    recruiter: User = Depends(require_recruiter),
+    db: Session = Depends(get_db),
+):
+    """Close a filled job (no more applications), or reopen it."""
+    job = _own_job(job_id, recruiter, db)
+    job.status = JobStatus(payload.status)
+    db.commit()
+    db.refresh(job)
+    return job
+
+
 def _own_job_post(job_id: uuid.UUID, recruiter: User, db: Session) -> LinkedInPost:
-    job = db.query(Job).filter(Job.id == job_id, Job.recruiter_id == recruiter.id).first()
-    if not job:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Job not found")
+    _own_job(job_id, recruiter, db)
     post = db.query(LinkedInPost).filter(LinkedInPost.job_id == job_id).first()
     if not post:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "This job has no LinkedIn post")

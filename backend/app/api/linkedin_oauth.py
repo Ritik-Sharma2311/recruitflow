@@ -22,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 import jwt
 from sqlalchemy.orm import Session
@@ -42,6 +42,19 @@ TOKEN_URL = "https://www.linkedin.com/oauth/v2/accessToken"
 SCOPES = "openid profile w_member_social"  # all self-serve, no LinkedIn review
 STATE_PURPOSE = "linkedin_connect"
 STATE_TTL_MINUTES = 10
+
+
+def remember_browser(response: Response, purpose: str, nonce: str) -> None:
+    """Keep the state's nonce in this browser, so the redirect only works where the flow started."""
+    response.set_cookie(
+        f"rf_{purpose}", nonce, max_age=STATE_TTL_MINUTES * 60, httponly=True, samesite="lax",
+        secure=settings.LINKEDIN_REDIRECT_URI.startswith("https"), path="/api/linkedin",
+    )
+
+
+def _same_browser(request: Request, state: str, purpose: str) -> bool:
+    nonce = jwt.decode(state, settings.SECRET_KEY, algorithms=[settings.ALGORITHM]).get("nonce")
+    return bool(nonce) and secrets.compare_digest(request.cookies.get(f"rf_{purpose}", ""), nonce)
 
 
 def _configured() -> bool:
@@ -67,7 +80,7 @@ def connection_status(recruiter: User = Depends(require_recruiter), db: Session 
 
 
 @router.get("/connect")
-def start_connect(recruiter: User = Depends(require_recruiter)):
+def start_connect(response: Response, recruiter: User = Depends(require_recruiter)):
     if not _configured():
         raise HTTPException(
             status.HTTP_409_CONFLICT,
@@ -75,11 +88,13 @@ def start_connect(recruiter: User = Depends(require_recruiter)):
         )
     # `state` ties LinkedIn's redirect back to this recruiter and stops
     # cross-site request forgery: it's signed and expires in 10 minutes.
+    nonce = secrets.token_urlsafe(16)
+    remember_browser(response, STATE_PURPOSE, nonce)
     state = jwt.encode(
         {
             "sub": str(recruiter.id),
             "purpose": STATE_PURPOSE,
-            "nonce": secrets.token_urlsafe(8),
+            "nonce": nonce,
             "exp": datetime.now(timezone.utc) + timedelta(minutes=STATE_TTL_MINUTES),
         },
         settings.SECRET_KEY,
@@ -156,13 +171,14 @@ def _finish_apply(job_id: str, code: str | None, error: str | None) -> RedirectR
         return RedirectResponse(f"{base}?{urlencode({'linkedin': 'failed'})}", status_code=302)
     # The LinkedIn access token is dropped here: only the confirmed name and
     # email travel on, in a short-lived signed note.
-    email = profile.get("email") if profile.get("email_verified", True) else None
+    email = profile.get("email") if profile.get("email_verified") else None
     token = sign_profile_token(profile.get("name"), email)
     return RedirectResponse(f"{base}?{urlencode({'li': token})}", status_code=302)
 
 
 @router.get("/callback", include_in_schema=False)
 def oauth_callback(
+    request: Request,
     code: str | None = None,
     state: str | None = None,
     error: str | None = None,
@@ -173,13 +189,17 @@ def oauth_callback(
     # public form; the signed state says which flow this is.
     apply_job = _apply_job_from_state(state)
     if apply_job is not None:
+        if not _same_browser(request, state, "linkedin_apply"):
+            return RedirectResponse(
+                f"{settings.PUBLIC_APP_URL.rstrip('/')}/apply/{apply_job}?linkedin=failed", status_code=302
+            )
         return _finish_apply(apply_job, code, error)
 
     if error:  # e.g. the recruiter clicked Cancel on LinkedIn
         return _back_to_dashboard("error", "cancelled" if "cancel" in error else error)
 
     recruiter = _recruiter_from_state(state, db)
-    if recruiter is None:
+    if recruiter is None or not _same_browser(request, state, STATE_PURPOSE):
         return _back_to_dashboard("error", "invalid_state")
     if not code or not _configured():
         return _back_to_dashboard("error", "missing_code")

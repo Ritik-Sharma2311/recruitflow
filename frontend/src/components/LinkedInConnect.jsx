@@ -21,7 +21,7 @@ export default function LinkedInConnect() {
   async function connect() {
     setBusy(true);
     try {
-      const { data } = await api.get("/api/linkedin/connect");
+      const { data } = await api.get("/api/linkedin/connect", { withCredentials: true }); // sets a cookie the callback checks
       window.location.assign(data.url); // LinkedIn's consent page
     } catch (err) {
       toast.error("Couldn't connect LinkedIn", errorMessage(err));

@@ -56,13 +56,35 @@ def applications_for_job(
 
 
 @router.get("/job/{job_id}/stages", response_model=list[PipelineStageOut])
-def stages_for_job(job_id: uuid.UUID, db: Session = Depends(get_db)):
+def stages_for_job(
+    job_id: uuid.UUID,
+    recruiter: User = Depends(require_recruiter),
+    db: Session = Depends(get_db),
+):
+    if not db.query(Job.id).filter(Job.id == job_id, Job.recruiter_id == recruiter.id).first():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Job not found")
     return (
         db.query(PipelineStage)
         .filter(PipelineStage.job_id == job_id)
         .order_by(PipelineStage.order)
         .all()
     )
+
+
+@router.delete("/{application_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_applicant(
+    application_id: uuid.UUID,
+    recruiter: User = Depends(require_recruiter),
+    db: Session = Depends(get_db),
+):
+    """Erase an applicant: their details, stage history and CV file."""
+    application = _own_application(db, application_id, recruiter)
+    path, storage_name = application.cv_file_path, application.cv_storage
+    db.query(ApplicationStageHistory).filter(ApplicationStageHistory.application_id == application.id).delete()
+    db.delete(application)
+    db.commit()
+    if path:
+        storage_by_name(storage_name).delete(path)
 
 
 @router.get("/{application_id}/cv")

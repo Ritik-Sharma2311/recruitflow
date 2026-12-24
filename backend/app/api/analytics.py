@@ -4,7 +4,7 @@ funnel (how many candidates currently sit at each checkpoint).
 """
 import uuid
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -33,7 +33,7 @@ def overview(recruiter: User = Depends(require_recruiter), db: Session = Depends
 def job_funnel(job_id: uuid.UUID, recruiter: User = Depends(require_recruiter), db: Session = Depends(get_db)):
     job = db.query(Job).filter(Job.id == job_id, Job.recruiter_id == recruiter.id).first()
     if not job:
-        return {"error": "Job not found or not yours"}
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Job not found")
 
     rows = (
         db.query(PipelineStage.name, func.count(Application.id))

@@ -64,10 +64,10 @@ class LocalDiskStorage:
         # Raises UnsafeFileError if infected or unscannable, CvStorageError if the scanner is down.
         scan_for_viruses(content, settings.CLAMD_HOST, settings.CLAMD_PORT, settings.CLAMD_TIMEOUT_SECONDS)
 
-    def save(self, content: bytes, content_type: str, candidate_id: uuid.UUID, ext: str) -> str:
+    def save(self, content: bytes, content_type: str, application_id: uuid.UUID, ext: str) -> str:
         self._scan(content, content_type, ext)
         os.makedirs(settings.CV_UPLOAD_DIR, exist_ok=True)
-        path = os.path.join(settings.CV_UPLOAD_DIR, f"{candidate_id}_{uuid.uuid4().hex}{ext}")
+        path = os.path.join(settings.CV_UPLOAD_DIR, f"{application_id}_{uuid.uuid4().hex}{ext}")
         with open(path, "wb") as out:
             out.write(content)
         return path
@@ -130,10 +130,10 @@ class S3Storage:
             raise CvStorageError("CV storage isn't configured (S3_BUCKET is empty); upload rejected.")
         return settings.S3_BUCKET
 
-    def save(self, content: bytes, content_type: str, candidate_id: uuid.UUID, ext: str) -> str:
+    def save(self, content: bytes, content_type: str, application_id: uuid.UUID, ext: str) -> str:
         from botocore.exceptions import BotoCoreError, ClientError
 
-        key = f"{settings.S3_CV_PREFIX}{candidate_id}_{uuid.uuid4().hex}{ext}"
+        key = f"{settings.S3_CV_PREFIX}{application_id}_{uuid.uuid4().hex}{ext}"
         try:
             _s3_client().put_object(
                 Bucket=self._bucket(),

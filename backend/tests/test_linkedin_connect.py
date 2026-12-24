@@ -174,3 +174,12 @@ def test_disconnect_removes_the_account(client, recruiter, oauth_app, fake_linke
     assert client.get("/api/linkedin/status", headers=recruiter).json()["connected"] is False
     job = client.post("/api/jobs", json={"title": "QA", "description": "Test"}, headers=recruiter).json()
     assert client.get(f"/api/jobs/{job['id']}/linkedin", headers=recruiter).json()["mode"] == "mock"
+
+
+def test_the_redirect_only_works_in_the_browser_that_started_it(client, recruiter, oauth_app, fake_linkedin):
+    url = client.get("/api/linkedin/connect", headers=recruiter).json()["url"]
+    state = parse_qs(urlparse(url).query)["state"][0]
+    client.cookies.clear()  # the link was opened somewhere else
+    res = client.get(f"/api/linkedin/callback?code=abc&state={state}", follow_redirects=False)
+    assert "invalid_state" in res.headers["location"]
+    assert client.get("/api/linkedin/status", headers=recruiter).json()["connected"] is False

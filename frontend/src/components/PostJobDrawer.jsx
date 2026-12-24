@@ -58,19 +58,20 @@ export default function PostJobDrawer({ open, onClose, onCreated }) {
     setSaving(true);
     setError("");
     try {
-      if (saveTemplate) {
-        await api.post("/api/job-templates", {
-          name: form.title,
-          source: "linkedin",
-          title_template: form.title,
-          description_template: form.description,
-        });
-      }
       const { data } = await api.post("/api/jobs", {
         ...form,
         template_id: templateId || null,
         pipeline_stages: stages,
       });
+      if (saveTemplate) {
+        // After the job, so a failed job doesn't leave a template behind.
+        await api.post("/api/job-templates", {
+          name: form.title,
+          source: "linkedin",
+          title_template: form.title,
+          description_template: form.description,
+        }).catch(() => toast.error("The template wasn't saved", "The job was still published."));
+      }
       toast.success("Job published", "It's being shared on LinkedIn automatically.");
       onCreated(data);
       onClose();

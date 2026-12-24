@@ -31,6 +31,7 @@ ALLOWED_CV_TYPES = {
 EXTENSION_TYPES = {ext: ctype for ctype, ext in ALLOWED_CV_TYPES.items()}
 
 _email_adapter = TypeAdapter(EmailStr)
+_YEAR_RANGE = re.compile(r"(?:19|20)\d\d\s*[-.]\s*(?:19|20)\d\d")
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 LINKEDIN_PROFILE = re.compile(
     r"^(?:https?://)?(?:[a-z]{2,3}\.|www\.)?linkedin\.com/(?:in|pub)/([A-Za-z0-9\-_%.]{2,100})/?(?:[?#].*)?$",
@@ -45,16 +46,8 @@ class InvalidApplicant(ValueError):
     """The details given can't be used; the message is safe to show."""
 
 
-class DuplicateApplicant(Exception):
-    """This person already applied to this job (or this item was already imported)."""
-
-
 class CvRejected(Exception):
     """The CV failed a cheap check (type, size, empty, signature). Message is safe to show."""
-
-    def __init__(self, message: str, *, spoofed: bool = False):
-        super().__init__(message)
-        self.spoofed = spoofed
 
 
 @dataclass
@@ -126,7 +119,7 @@ def extract_contacts(text: str) -> dict:
         except InvalidApplicant:
             pass
     without_urls = _URL_IN_TEXT.sub(" ", _EMAIL_IN_TEXT.sub(" ", text or ""))
-    if m := _PHONE_IN_TEXT.search(without_urls):
+    if (m := _PHONE_IN_TEXT.search(without_urls)) and not _YEAR_RANGE.fullmatch(m.group(1).strip()):
         try:
             found["phone"] = clean_phone(m.group(1))
         except InvalidApplicant:
@@ -149,7 +142,7 @@ def check_cv(content: bytes, content_type: str) -> None:
     try:
         verify_file_signature(content, content_type)
     except UnsafeFileError as exc:
-        raise CvRejected(str(exc), spoofed=True) from exc
+        raise CvRejected(str(exc)) from exc
 
 
 # ------------------------------------------------------------- applications

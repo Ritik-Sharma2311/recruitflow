@@ -2,7 +2,7 @@ def test_health_reports_clamav_up(client):
     res = client.get("/health")
     assert res.json() == {
         "status": "ok",
-        "service": "RecruitFlow",
+        "database": "up", "service": "RecruitFlow",
         "scan_mode": "clamav",
         "scanner": "up",
         "clamav": "up",
@@ -19,7 +19,7 @@ def test_health_reports_clamav_down(client, fake_clamd):
 
 def test_health_in_s3_mode(client, s3_mode):
     body = client.get("/health").json()
-    assert body == {"status": "ok", "service": "RecruitFlow", "scan_mode": "s3", "scanner": "up"}
+    assert body == {"status": "ok", "database": "up", "service": "RecruitFlow", "scan_mode": "s3", "scanner": "up"}
 
     s3_mode.bucket_ok = False
     body = client.get("/health").json()

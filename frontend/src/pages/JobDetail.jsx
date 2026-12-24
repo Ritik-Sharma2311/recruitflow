@@ -139,6 +139,29 @@ export default function JobDetail() {
     }
   }
 
+  async function remove(app) {
+    try {
+      await api.delete(`/api/applications/${app.id}`);
+      setSelected(null);
+      setApplications((list) => list.filter((a) => a.id !== app.id));
+      toast.success("Applicant deleted", app.candidate_name);
+    } catch (err) {
+      toast.error("Couldn't delete", errorMessage(err));
+    }
+  }
+
+  async function toggleStatus() {
+    const next = job.status === "open" ? "closed" : "open";
+    if (next === "closed" && !window.confirm("Close this job? Nobody will be able to apply until you reopen it.")) return;
+    try {
+      const { data } = await api.patch(`/api/jobs/${job.id}`, { status: next });
+      setJob(data);
+      toast.success(next === "closed" ? "Job closed" : "Job reopened");
+    } catch (err) {
+      toast.error("Couldn't update the job", errorMessage(err));
+    }
+  }
+
   function onDrop(e, stageId) {
     e.preventDefault();
     setDropTarget(null);
@@ -181,6 +204,9 @@ export default function JobDetail() {
           </div>
         </div>
         <div className="row">
+          <button type="button" className="btn btn-secondary btn-sm" onClick={toggleStatus}>
+            {job.status === "open" ? "Close job" : "Reopen job"}
+          </button>
           <div className="card" style={{ padding: "0.7rem 1.1rem", textAlign: "center" }}>
             <div className="stat-value" style={{ fontSize: "1.4rem" }}>{countIn("interview")}</div>
             <div className="stat-label">Interviewing</div>
@@ -304,7 +330,7 @@ export default function JobDetail() {
               </div>
             </div>
 
-            <ApplicantProfile app={{ ...selected, job_title: job.title }} onDownload={handleDownload} />
+            <ApplicantProfile app={{ ...selected, job_title: job.title }} onDownload={handleDownload} onDelete={remove} />
           </div>
         )}
       </Sheet>
