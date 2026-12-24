@@ -56,7 +56,8 @@ class Job(Base):
 
     @property
     def application_count(self) -> int:
-        return len(self.applications)
+        counted = getattr(self, "_application_count", None)  # set by list_my_jobs
+        return len(self.applications) if counted is None else counted
 
     @property
     def linkedin_status(self) -> str | None:

@@ -5,7 +5,7 @@ fill it (check the mailbox, read LinkedIn comments).
 """
 import uuid
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, selectinload
 
@@ -28,6 +28,8 @@ def inbox(
     source: str | None = None,
     job_id: uuid.UUID | None = None,
     unassigned: bool = False,
+    limit: int = Query(500, ge=1, le=5000),
+    offset: int = Query(0, ge=0),
     recruiter: User = Depends(require_recruiter),
     db: Session = Depends(get_db),
 ):
@@ -44,7 +46,7 @@ def inbox(
         query = query.filter(Application.job_id == job_id)
     if unassigned:
         query = query.filter(Application.job_id.is_(None))
-    applications = query.order_by(Application.created_at.desc()).limit(500).all()
+    applications = query.order_by(Application.created_at.desc()).offset(offset).limit(limit).all()
     refresh_pending(applications, db)
     return applications
 

@@ -5,8 +5,25 @@ Tiny schema upgrade for databases created before a column existed.
 ones, and this project doesn't use Alembic yet. So columns added to an
 existing table are listed here and added on startup if they're missing.
 """
+import logging
+
 from sqlalchemy import inspect, text
 from sqlalchemy.engine import Engine
+
+logger = logging.getLogger("migrations")
+
+# Postgres doesn't index foreign keys by itself. The two unique ones also stop
+# the same person being saved twice by requests that arrive together.
+INDEXES = [
+    "CREATE INDEX IF NOT EXISTS ix_app_recruiter_created ON applications (recruiter_id, created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS ix_app_job_created ON applications (job_id, created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS ix_jobs_recruiter ON jobs (recruiter_id)",
+    "CREATE INDEX IF NOT EXISTS ix_stages_job ON pipeline_stages (job_id)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_app_job_email ON applications (job_id, lower(applicant_email)) "
+    "WHERE job_id IS NOT NULL AND applicant_email IS NOT NULL",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_app_source_ref ON applications (recruiter_id, source_ref) "
+    "WHERE source_ref IS NOT NULL",
+]
 
 # table -> {column: DDL fragment}. Old rows get the default, which describes
 # how they were stored before the column existed.
@@ -50,7 +67,17 @@ def add_missing_columns(engine: Engine) -> list[str]:
                     added.append(f"{table}.{name}")
     _relax_required_columns(engine)
     _backfill_applicants(engine)
+    _create_indexes(engine)
     return added
+
+
+def _create_indexes(engine: Engine) -> None:
+    for statement in INDEXES:
+        try:
+            with engine.begin() as conn:
+                conn.execute(text(statement))
+        except Exception as exc:  # e.g. duplicates already stored: keep them, let a person decide
+            logger.error("Could not create an index (%s): %s", type(exc).__name__, statement)
 
 
 def _relax_required_columns(engine: Engine) -> None:

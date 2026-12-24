@@ -31,6 +31,7 @@ from email.message import EmailMessage
 from email.utils import parseaddr
 
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -249,6 +250,12 @@ def _process(db: Session, message: EmailMessage, recruiter: User, result: PollRe
             recruiter_notes=note,
         )
         db.commit()
+    except IntegrityError:  # they applied another way while this mail was being scanned
+        db.rollback()
+        if storage and cv_path:
+            storage.delete(cv_path)
+        result.retry_later += 1
+        return False  # next check finds the application and attaches the CV to it
     except Exception:
         db.rollback()
         if storage and cv_path:

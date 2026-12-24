@@ -8,6 +8,7 @@ whenever a pending application is read or downloaded.
 from __future__ import annotations
 
 import logging
+import random
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -20,6 +21,8 @@ from app.models.application import Application
 from app.services.cv_storage import CvStorageError, ScanStatus, storage_by_name
 
 logger = logging.getLogger("cv_scan")
+
+REFRESH_PER_REQUEST = 5
 
 
 def _age(application: Application) -> timedelta:
@@ -63,25 +66,23 @@ def refresh_scan_status(application: Application, db: Session) -> ScanStatus:
 
 
 def refresh_pending(applications: list[Application], db: Session) -> None:
-    for application in applications:
-        if application.cv_scan_status == ScanStatus.PENDING.value:
-            refresh_scan_status(application, db)
+    """A list request checks a few pending CVs at most, so it never waits on many storage calls."""
+    pending = [a for a in applications if a.cv_scan_status == ScanStatus.PENDING.value]
+    for application in random.sample(pending, min(len(pending), REFRESH_PER_REQUEST)):
+        refresh_scan_status(application, db)
 
 
 def wait_for_scan(application_id: uuid.UUID) -> None:
     """Background task: check for the scan result until it arrives or we give up."""
     deadline = time.monotonic() + settings.CV_SCAN_POLL_SECONDS
-    db = SessionLocal()
-    try:
-        while True:
+    while True:
+        db = SessionLocal()  # a new short session each time: no connection is held while sleeping
+        try:
             application = db.get(Application, application_id)
-            if application is None:
+            if application is None or refresh_scan_status(application, db) != ScanStatus.PENDING:
                 return
-            if refresh_scan_status(application, db) != ScanStatus.PENDING:
-                return
-            if time.monotonic() >= deadline:
-                return  # later reads will keep checking
-            time.sleep(settings.CV_SCAN_POLL_INTERVAL_SECONDS)
-            db.expire_all()
-    finally:
-        db.close()
+        finally:
+            db.close()
+        if time.monotonic() >= deadline:
+            return  # later reads will keep checking
+        time.sleep(settings.CV_SCAN_POLL_INTERVAL_SECONDS)

@@ -7,6 +7,7 @@ import os
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import require_recruiter
@@ -164,6 +165,10 @@ def assign_to_job(
     application.current_stage_id = stage.id if stage else None
     if stage:
         db.add(ApplicationStageHistory(application_id=application.id, stage_id=stage.id, changed_by=recruiter.id))
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "This person already applied to that job.") from exc
     db.refresh(application)
     return application

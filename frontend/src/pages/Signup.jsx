@@ -24,7 +24,7 @@ const STRENGTH = [
 ];
 
 export default function Signup() {
-  const [form, setForm] = useState({ full_name: "", email: "", password: "", role: "recruiter", company_name: "", signup_code: "" });
+  const [form, setForm] = useState({ full_name: "", email: "", password: "", role: "recruiter", company_name: "" });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const { signup } = useAuth();
@@ -93,11 +93,6 @@ export default function Signup() {
               <span className="field-hint" style={{ color: STRENGTH[score].color }}>{STRENGTH[score].label}</span>
             </>
           )}
-        </label>
-
-        <label className="field">
-          <span className="field-label">Invite code <span className="faint">(only if you were given one)</span></span>
-          <input className="input" value={form.signup_code} onChange={update("signup_code")} autoComplete="off" />
         </label>
 
         {error && (

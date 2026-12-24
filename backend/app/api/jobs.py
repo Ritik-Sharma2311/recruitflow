@@ -6,10 +6,12 @@ LinkedIn job-post format -- and reuse it to spin up new postings fast).
 import uuid
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import require_recruiter
 from app.db.session import get_db
+from app.models.application import Application
 from app.models.job import Job, JobStatus, JobTemplate
 from app.models.linkedin import LinkedInConnection, LinkedInPost, LinkedInPostStatus
 from app.models.pipeline import DEFAULT_STAGES, PipelineStage
@@ -104,13 +106,22 @@ def list_open_jobs(db: Session = Depends(get_db)):
 
 @router.get("/mine", response_model=list[RecruiterJobOut])
 def list_my_jobs(recruiter: User = Depends(require_recruiter), db: Session = Depends(get_db)):
-    return (
+    jobs = (
         db.query(Job)
-        .options(selectinload(Job.applications), selectinload(Job.linkedin_post))
+        .options(selectinload(Job.linkedin_post))
         .filter(Job.recruiter_id == recruiter.id)
         .order_by(Job.created_at.desc())
         .all()
     )
+    counts = dict(
+        db.query(Application.job_id, func.count(Application.id))
+        .filter(Application.job_id.in_([job.id for job in jobs]))
+        .group_by(Application.job_id)
+        .all()
+    )
+    for job in jobs:
+        job._application_count = counts.get(job.id, 0)
+    return jobs
 
 
 @router.get("/{job_id}", response_model=JobOut)

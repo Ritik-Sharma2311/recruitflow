@@ -315,7 +315,9 @@ def publish_job_post(job_id: uuid.UUID) -> None:
                     visibility=settings.LINKEDIN_VISIBILITY,
                     person_id=connection.member_id,
                 )
-            result = publisher.publish(post.post_text)
+            post_text = post.post_text
+            db.commit()  # don't hold a database connection while LinkedIn answers
+            result = publisher.publish(post_text)
         except Exception as exc:  # any failure is recorded, not raised
             logger.warning("LinkedIn post for job %s failed: %s", job_id, exc)
             post.status = LinkedInPostStatus.FAILED

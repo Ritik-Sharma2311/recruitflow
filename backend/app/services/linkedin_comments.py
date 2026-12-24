@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 import httpx
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -181,20 +182,26 @@ def import_comments(db: Session, job: Job, comments: list[RawComment], source: s
         ):
             result.duplicates += 1  # they already applied another way
             continue
-        application = intake.create_application(
-            db,
-            application_id=intake.new_application_id(),
-            recruiter_id=job.recruiter_id,
-            job=job,
-            applicant=applicant,
-            source=SOURCE_LINKEDIN_COMMENT,
-            source_ref=ref,
-            cv_path=None,
-            cv_status="none",
-        )
+        try:  # one commit per comment, so one clash doesn't undo the others
+            application = intake.create_application(
+                db,
+                application_id=intake.new_application_id(),
+                recruiter_id=job.recruiter_id,
+                job=job,
+                applicant=applicant,
+                source=SOURCE_LINKEDIN_COMMENT,
+                source_ref=ref,
+                cv_path=None,
+                cv_status="none",
+            )
+            application_id = application.id
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            result.duplicates += 1
+            continue
         result.created += 1
-        result.created_ids.append(application.id)
-    db.commit()
+        result.created_ids.append(application_id)
     return result
 
 

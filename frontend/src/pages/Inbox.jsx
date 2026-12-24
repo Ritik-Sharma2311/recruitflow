@@ -51,10 +51,7 @@ export default function Inbox() {
     setSyncing(true);
     try {
       const { data } = await api.post("/api/inbox/sync");
-      const parts = [];
-      if (data.created) parts.push(`${data.created} new applicant${data.created === 1 ? "" : "s"}`);
-      if (data.updated) parts.push(`${data.updated} CV${data.updated === 1 ? "" : "s"} added`);
-      toast.success("Mailbox checked", parts.join(", ") || "No new applicants");
+      toast.success("Mailbox checked", data.created ? `${data.created} new applicant${data.created === 1 ? "" : "s"}` : "No new applicants");
       await load();
       api.get("/api/inbox/status").then(({ data: s }) => setStatus(s)).catch(() => {});
     } catch (err) {
@@ -87,7 +84,7 @@ export default function Inbox() {
           <p className="muted">Everyone who applied or showed interest, from the website, email and LinkedIn, in one place.</p>
         </div>
         <button type="button" className="btn btn-primary" onClick={checkMailbox} disabled={syncing || status?.mailbox_configured === false}
-          title={status?.mailbox_configured === false && !status.owned_by_other ? "Add GMAIL_ADDRESS and GMAIL_APP_PASSWORD to turn this on" : undefined}>
+          title={status?.mailbox_configured === false ? "Add GMAIL_ADDRESS and GMAIL_APP_PASSWORD to turn this on" : undefined}>
           {syncing ? <span className="spinner" /> : <Icon name="refresh" size={16} />} Check mailbox
         </button>
       </div>
@@ -99,9 +96,7 @@ export default function Inbox() {
             {status.mailbox_configured
               ? <>Watching <strong>{status.mailbox}</strong>{status.auto_check_seconds ? ` every ${status.auto_check_seconds}s` : ""}. Emails sent there appear here as “Email” applicants.
                 {status.last_error && <> Last check failed: {status.last_error}</>}</>
-              : status.owned_by_other
-                ? <>The hiring mailbox belongs to another account on this server.</>
-                : <>The hiring mailbox isn't connected yet. Add a Gmail address and app password to <code>backend/.env</code> to pick up emailed CVs automatically.</>}
+              : <>The hiring mailbox isn't connected yet. Add a Gmail address and app password to <code>backend/.env</code> to pick up emailed CVs automatically.</>}
           </span>
         </div>
       )}

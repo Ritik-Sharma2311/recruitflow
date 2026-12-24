@@ -18,6 +18,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile, status
 from jose import JWTError, jwt
 from pydantic import BaseModel
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.auth import limiter
@@ -183,6 +184,7 @@ def apply(
     if cv is not None and cv.filename:
         content_type = cv.content_type or ""
         content = cv.file.read(settings.MAX_CV_SIZE_MB * 1024 * 1024 + 1)
+        db.commit()  # give the connection back: scanning and storing can take a while
         try:
             intake.check_cv(content, content_type)
             storage = get_storage()
@@ -210,6 +212,11 @@ def apply(
             cv_status=cv_status.value,
         )
         db.commit()
+    except IntegrityError as exc:  # the same person submitted twice at the same moment
+        db.rollback()
+        if storage and cv_path:
+            storage.delete(cv_path)
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "You've already applied to this job with that email.") from exc
     except Exception:
         # Don't leave an orphaned CV in storage with no application pointing at it.
         db.rollback()
