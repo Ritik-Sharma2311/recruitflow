@@ -60,6 +60,8 @@ class Application(Base):
     cv_file_path = Column(String, nullable=True)
     cv_storage = Column(String(16), nullable=False, default="local", server_default="local")
     cv_scan_status = Column(String(16), nullable=False, default="clean", server_default="clean")
+    # Set when a CV reaches an application that already existed; the scan timeout counts from here.
+    cv_uploaded_at = Column(DateTime(timezone=True), nullable=True)
     cover_note = Column(Text, nullable=True)
     recruiter_notes = Column(Text, nullable=True)
 
@@ -89,7 +91,9 @@ class Application(Base):
 
     @property
     def is_demo(self) -> bool:
-        return bool(self.source_ref and self.source_ref.startswith("mock:"))
+        return bool(
+            self.source == SOURCE_LINKEDIN_COMMENT and self.source_ref and self.source_ref.startswith("mock:")
+        )
 
     @property
     def job_title(self) -> str | None:

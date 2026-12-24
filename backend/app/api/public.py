@@ -24,7 +24,7 @@ from app.api.auth import limiter
 from app.core.config import settings
 from app.core.file_validation import UnsafeFileError
 from app.db.session import get_db
-from app.models.application import SOURCE_WEBSITE
+from app.models.application import SOURCE_LINKEDIN_COMMENT, SOURCE_WEBSITE
 from app.models.job import Job, JobStatus
 from app.schemas.job import JobOut
 from app.services import intake
@@ -173,10 +173,12 @@ def apply(
     except intake.InvalidApplicant as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
-    if intake.find_duplicate(db, recruiter_id=job.recruiter_id, job=job, email=applicant.email, source_ref=None):
+    # A lead picked up from a LinkedIn comment doesn't stop that person applying properly.
+    lead = intake.find_application(db, job.id, applicant.email)
+    if lead and lead.source != SOURCE_LINKEDIN_COMMENT:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "You've already applied to this job with that email.")
 
-    application_id = intake.new_application_id()
+    application_id = lead.id if lead else intake.new_application_id()
     cv_path, storage, cv_status = None, None, ScanStatus.NONE
     if cv is not None and cv.filename:
         content_type = cv.content_type or ""
@@ -194,7 +196,9 @@ def apply(
         cv_status = storage.initial_status
 
     try:
-        application = intake.create_application(
+        if lead:
+            _upgrade_lead(lead, applicant, cv_path, storage, cv_status)
+        application = lead or intake.create_application(
             db,
             application_id=application_id,
             recruiter_id=job.recruiter_id,
@@ -217,6 +221,29 @@ def apply(
         background_tasks.add_task(wait_for_scan, application.id)  # pick up the scan result soon
     background_tasks.add_task(notify_new_application, application.id)
     return Receipt(id=application.id, job_title=job.title)
+
+
+def _upgrade_lead(lead, applicant: intake.Applicant, cv_path, storage, cv_status: ScanStatus) -> None:
+    """Fill a comment lead with what the person typed into the form. Stage, notes and source_ref stay."""
+    lead.source = SOURCE_WEBSITE
+    lead.applicant_name = applicant.name
+    for column, value in (
+        ("applicant_phone", applicant.phone),
+        ("linkedin_url", applicant.linkedin_url),
+        ("current_company", applicant.current_company),
+        ("experience_years", applicant.experience_years),
+        ("location", applicant.location),
+        ("notice_period", applicant.notice_period),
+    ):
+        if value is not None:
+            setattr(lead, column, value)
+    lead.linkedin_verified = applicant.linkedin_verified
+    lead.cover_note = "\n\n---\n".join(filter(None, [applicant.cover_note, lead.cover_note])) or None
+    if cv_path:
+        lead.cv_file_path = cv_path
+        lead.cv_storage = storage.name
+        lead.cv_scan_status = cv_status.value
+        lead.cv_uploaded_at = datetime.now(timezone.utc)
 
 
 def _experience(value: float | None) -> float | None:

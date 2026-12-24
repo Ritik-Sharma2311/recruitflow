@@ -24,7 +24,7 @@ import uuid
 from functools import lru_cache
 
 from app.core.config import settings
-from app.core.file_validation import clamav_is_available, scan_for_viruses
+from app.core.file_validation import CvStorageError, clamav_is_available, scan_for_viruses
 
 logger = logging.getLogger("cv_storage")
 
@@ -38,10 +38,6 @@ class ScanStatus(str, enum.Enum):
     CLEAN = "clean"
     INFECTED = "infected"
     FAILED = "failed"
-
-
-class CvStorageError(Exception):
-    """Storage is unavailable or not configured. Uploads are refused (503)."""
 
 
 class CvNotFound(Exception):
@@ -65,7 +61,7 @@ class LocalDiskStorage:
     initial_status = ScanStatus.CLEAN  # scanned before it is written
 
     def _scan(self, content: bytes, content_type: str, ext: str) -> None:
-        # Raises UnsafeFileError if infected, unscannable or the scanner is down.
+        # Raises UnsafeFileError if infected or unscannable, CvStorageError if the scanner is down.
         scan_for_viruses(content, settings.CLAMD_HOST, settings.CLAMD_PORT, settings.CLAMD_TIMEOUT_SECONDS)
 
     def save(self, content: bytes, content_type: str, candidate_id: uuid.UUID, ext: str) -> str:

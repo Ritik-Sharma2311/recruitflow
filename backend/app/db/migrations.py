@@ -26,6 +26,7 @@ NEW_COLUMNS: dict[str, dict[str, str]] = {
         "linkedin_verified": "BOOLEAN NOT NULL DEFAULT false",
         "source": "VARCHAR(24) NOT NULL DEFAULT 'website'",
         "source_ref": "VARCHAR",
+        "cv_uploaded_at": "TIMESTAMP WITH TIME ZONE",
     },
 }
 

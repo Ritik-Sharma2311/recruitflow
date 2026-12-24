@@ -51,7 +51,10 @@ export default function Inbox() {
     setSyncing(true);
     try {
       const { data } = await api.post("/api/inbox/sync");
-      toast.success("Mailbox checked", data.created ? `${data.created} new applicant${data.created === 1 ? "" : "s"}` : "No new applicants");
+      const parts = [];
+      if (data.created) parts.push(`${data.created} new applicant${data.created === 1 ? "" : "s"}`);
+      if (data.updated) parts.push(`${data.updated} CV${data.updated === 1 ? "" : "s"} added`);
+      toast.success("Mailbox checked", parts.join(", ") || "No new applicants");
       await load();
       api.get("/api/inbox/status").then(({ data: s }) => setStatus(s)).catch(() => {});
     } catch (err) {

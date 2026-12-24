@@ -81,7 +81,7 @@ def test_scan_error_is_rejected(client, candidate, job, fake_clamd):
 def test_unreachable_scanner_is_rejected(client, candidate, job, fake_clamd):
     fake_clamd.error = ConnectionRefusedError("clamd down")
     res = apply(client, candidate, job["id"])
-    assert res.status_code == 400
+    assert res.status_code == 503
     assert "unreachable" in res.json()["detail"]
     assert upload_dir_files() == []
 

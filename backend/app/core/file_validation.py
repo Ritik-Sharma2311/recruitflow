@@ -9,8 +9,8 @@ Two layers here:
 1. Magic-byte / file-signature check -- reads the actual first bytes of the
    file and confirms they match a real PDF/DOC/DOCX, regardless of what the
    browser claimed. This alone blocks "virus.exe renamed to resume.pdf".
-2. Mandatory ClamAV scan (needs a clamd daemon reachable -- see
-   docker-compose's `clamav` service) for actual virus/malware signature
+2. The ClamAV scan used when CV_SCAN_MODE=clamav (needs a clamd daemon
+   reachable -- see docker-compose's `clamav` service) for actual virus/malware signature
    detection inside otherwise well-formed files (e.g. a real PDF or Word doc
    with an embedded exploit/macro payload). Magic-byte checking alone can't
    catch that -- only a real antivirus engine can. Every upload is scanned;
@@ -38,6 +38,10 @@ _SIGNATURES: dict[str, list[bytes]] = {
 
 class UnsafeFileError(Exception):
     """Raised when an upload fails a safety check (bad signature or virus hit)."""
+
+
+class CvStorageError(Exception):
+    """Storage or the scanner is unavailable or not configured. Says nothing about the file (503)."""
 
 
 def verify_file_signature(file_bytes: bytes, claimed_content_type: str) -> None:
@@ -87,7 +91,7 @@ def scan_for_viruses(file_bytes: bytes, host: str, port: int, timeout: float | N
     try:
         import clamd
     except ImportError as exc:
-        raise UnsafeFileError(
+        raise CvStorageError(
             "Virus scanning is required but the 'clamd' package isn't installed."
         ) from exc
 
@@ -96,7 +100,7 @@ def scan_for_viruses(file_bytes: bytes, host: str, port: int, timeout: float | N
         result = cd.instream(io.BytesIO(file_bytes))
     except Exception as exc:  # connection refused, timeout, etc.
         logger.error("ClamAV scan unavailable: %s", exc)
-        raise UnsafeFileError(
+        raise CvStorageError(
             "Virus scanner is unreachable; rejecting upload as a precaution."
         ) from exc
 

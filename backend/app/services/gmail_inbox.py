@@ -56,6 +56,7 @@ class PollResult:
     created: int = 0
     skipped: int = 0
     duplicates: int = 0
+    updated: int = 0  # a CV added to an application that already existed
     retry_later: int = 0
     error: str | None = None
     created_ids: list = field(default_factory=list)
@@ -185,13 +186,14 @@ def _process(db: Session, message: EmailMessage, recruiter: User, result: PollRe
     body = _body_text(message)[:MAX_BODY_CHARS]
     job = match_job(db, recruiter.id, subject, body)
     contacts = intake.extract_contacts(body)
-    if job and intake.find_duplicate(db, recruiter_id=recruiter.id, job=job, email=sender, source_ref=None):
-        result.duplicates += 1  # they already applied to this job another way
+    existing = intake.find_application(db, job.id, sender) if job else None
+    attachment = _attachment(message)
+    if existing and (existing.cv_file_path or not attachment):
+        result.duplicates += 1  # they already applied to this job, and this adds nothing
         return True
 
-    application_id = intake.new_application_id()
+    application_id = existing.id if existing else intake.new_application_id()
     cv_path, storage, cv_status, note = None, None, ScanStatus.NONE, None
-    attachment = _attachment(message)
     if attachment:
         content, content_type = attachment
         try:
@@ -207,6 +209,11 @@ def _process(db: Session, message: EmailMessage, recruiter: User, result: PollRe
             logger.warning("Scanner unavailable, leaving the email unread to retry: %s", exc)
             result.retry_later += 1
             return False
+
+    if existing:
+        _add_emailed_cv(db, existing, cv_path, storage, cv_status, note)
+        result.updated += 1
+        return True
 
     applicant = intake.Applicant(
         name=(name or sender.split("@")[0])[:120],
@@ -238,6 +245,22 @@ def _process(db: Session, message: EmailMessage, recruiter: User, result: PollRe
     result.created += 1
     result.created_ids.append(application.id)
     return True
+
+
+def _add_emailed_cv(db: Session, application, cv_path, storage, cv_status, note) -> None:
+    """Someone who applied without a CV has now emailed one."""
+    try:
+        application.cv_file_path = cv_path  # None if the file was rejected: keep the note, attach nothing
+        application.cv_storage = storage.name if cv_path else "local"
+        application.cv_scan_status = cv_status.value
+        application.cv_uploaded_at = datetime.now(timezone.utc)
+        application.recruiter_notes = "\n".join(filter(None, [application.recruiter_notes, note or "CV received by email."]))
+        db.commit()
+    except Exception:
+        db.rollback()
+        if storage and cv_path:
+            storage.delete(cv_path)
+        raise
 
 
 def poll_mailbox() -> PollResult:
@@ -298,7 +321,7 @@ def poll_mailbox() -> PollResult:
         db.close()
         _poll_lock.release()
         state["last_sync"] = datetime.now(timezone.utc)
-        state["last_result"] = {"created": result.created, "skipped": result.skipped, "duplicates": result.duplicates}
+        state["last_result"] = {"created": result.created, "skipped": result.skipped, "duplicates": result.duplicates, "updated": result.updated}
         state["last_error"] = result.error
     return result
 

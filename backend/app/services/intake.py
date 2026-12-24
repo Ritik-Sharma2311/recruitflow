@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.file_validation import UnsafeFileError, verify_file_signature
-from app.models.application import Application, ApplicationStageHistory
+from app.models.application import SOURCE_LINKEDIN_COMMENT, Application, ApplicationStageHistory
 from app.models.job import Job
 from app.models.pipeline import PipelineStage
 
@@ -170,6 +170,16 @@ def find_duplicate(db: Session, *, recruiter_id: uuid.UUID, job: Job | None, ema
             Application.job_id == job.id, func.lower(Application.applicant_email) == email.lower()
         ).first()
     return None
+
+
+def find_application(db: Session, job_id: uuid.UUID, email: str) -> Application | None:
+    """This person's application for the job. A real one is preferred over a LinkedIn-comment lead."""
+    return (
+        db.query(Application)
+        .filter(Application.job_id == job_id, func.lower(Application.applicant_email) == email.lower())
+        .order_by(Application.source == SOURCE_LINKEDIN_COMMENT, Application.created_at)
+        .first()
+    )
 
 
 def new_application_id() -> uuid.UUID:

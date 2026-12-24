@@ -272,3 +272,16 @@ def test_an_unreadable_linkedin_token_is_explained_not_a_500(client, recruiter, 
     db.close()
     res = client.post(f"/api/jobs/{job['id']}/linkedin/comments/sync", headers=recruiter)
     assert res.status_code == 409 and "Reconnect" in res.json()["detail"]
+
+
+def test_a_commenter_can_still_apply_on_the_form(client, recruiter, job):
+    from .conftest import apply, applicants_of
+
+    client.post(f"/api/jobs/{job['id']}/linkedin/comments/import",
+                json={"text": "Ravi | Interested, ravi@example.com"}, headers=recruiter)
+    who = {"full_name": "Ravi Kumar", "email": "ravi@example.com"}
+    assert apply(client, who, job["id"]).status_code == 201
+    [row] = applicants_of(client, recruiter, job["id"])
+    assert row["has_cv"] and row["source"] == "website" and row["candidate_name"] == "Ravi Kumar"
+    assert "Interested" in row["cover_note"]
+    assert apply(client, who, job["id"]).status_code == 400  # a second form submission is still refused

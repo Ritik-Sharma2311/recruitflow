@@ -10,7 +10,7 @@ import pytest
 from app.core.config import settings
 from app.services import gmail_inbox, mailer
 
-from .conftest import DOCX_TYPE, PDF_BYTES, auth_header, make_zip, upload_dir_files
+from .conftest import DOCX_TYPE, PDF_BYTES, apply, applicants_of, auth_header, make_zip, upload_dir_files
 
 
 def make_mail(sender="Dev Patel <dev@example.com>", subject="Application for Backend Engineer", body="Hi, I'd like to apply.\nCall +91 91234 56789\nhttps://www.linkedin.com/in/dev-patel",
@@ -198,16 +198,7 @@ def test_real_docx_attachment_is_accepted(client, recruiter, job, mailbox):
 def test_scanner_down_leaves_the_email_unread_for_a_retry(client, recruiter, job, mailbox, fake_clamd):
     fake_clamd.error = ConnectionRefusedError("down")
     mailbox.inbox = [make_mail(attachment=(PDF_BYTES, "application/pdf", "cv.pdf"))]
-    # (clamd mode reports an unreachable scanner as an unsafe file, so use a storage outage instead)
-    from app.services import cv_storage
-
-    def down(self, *a, **k):
-        raise cv_storage.CvStorageError("scanner down")
-
-    import pytest as _p
-    with _p.MonkeyPatch.context() as mp:
-        mp.setattr(cv_storage.LocalDiskStorage, "save", down)
-        res = sync(client, recruiter).json()
+    res = sync(client, recruiter).json()
     assert res["created"] == 0 and res["retry_later"] == 1
     assert mailbox.seen == set()  # still unread
     assert client.get("/api/inbox", headers=recruiter).json() == []
@@ -303,3 +294,29 @@ def test_failed_alert_never_breaks_applying(client, job, candidate, monkeypatch)
     from .conftest import apply
 
     assert apply(client, candidate, job["id"]).status_code == 201
+
+
+def test_emailed_cv_is_attached_to_the_existing_application(client, recruiter, job, mailbox):
+    apply(client, {"full_name": "Dev Patel", "email": "dev@example.com"}, job["id"], content=None)
+    mailbox.inbox = [make_mail(attachment=(PDF_BYTES, "application/pdf", "cv.pdf"))]
+    res = sync(client, recruiter).json()
+    assert res["created"] == 0 and res["updated"] == 1
+    [row] = applicants_of(client, recruiter, job["id"])
+    assert row["has_cv"] and row["cv_scan_status"] == "clean" and row["source"] == "website"
+
+
+def test_a_late_emailed_cv_is_pending_not_failed(client, recruiter, job, mailbox, s3_mode):
+    from datetime import datetime, timedelta, timezone
+
+    from app.db.session import SessionLocal
+    from app.models.application import Application
+
+    apply(client, {"full_name": "Dev Patel", "email": "dev@example.com"}, job["id"], content=None)
+    db = SessionLocal()
+    db.query(Application).update({"created_at": datetime.now(timezone.utc) - timedelta(hours=2)})
+    db.commit()
+    db.close()
+    mailbox.inbox = [make_mail(attachment=(PDF_BYTES, "application/pdf", "cv.pdf"))]
+    sync(client, recruiter)
+    [row] = applicants_of(client, recruiter, job["id"])
+    assert row["cv_scan_status"] == "pending"

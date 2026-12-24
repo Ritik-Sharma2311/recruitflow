@@ -23,7 +23,7 @@ logger = logging.getLogger("cv_scan")
 
 
 def _age(application: Application) -> timedelta:
-    created = application.created_at
+    created = application.cv_uploaded_at or application.created_at
     if created.tzinfo is None:
         created = created.replace(tzinfo=timezone.utc)
     return datetime.now(timezone.utc) - created

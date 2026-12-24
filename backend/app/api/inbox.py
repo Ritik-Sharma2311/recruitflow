@@ -77,6 +77,7 @@ def sync_mailbox(recruiter: User = Depends(require_recruiter)):
         "created": result.created,
         "skipped": result.skipped,
         "duplicates": result.duplicates,
+        "updated": result.updated,
         "retry_later": result.retry_later,
     }
 
