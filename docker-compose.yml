@@ -10,6 +10,13 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    # The backend waits for this, so a first start on a fresh database doesn't
+    # race the database's own setup.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U recruitflow -d recruitflow"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
 
   # Optional local virus scanner. Only needed when CV_SCAN_MODE=clamav in
   # backend/.env (the default is s3, where AWS GuardDuty does the scanning).
@@ -37,7 +44,7 @@ services:
       - "8000:8000"
     depends_on:
       db:
-        condition: service_started
+        condition: service_healthy
     volumes:
       - ./backend:/app
 
