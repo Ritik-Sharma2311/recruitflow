@@ -160,13 +160,18 @@ uploads get real checks, not just a client-supplied label:
 - **Size cap** (5MB default) enforced while reading, so an oversized upload
   can't exhaust memory/disk first.
 - **Mandatory malware scan, fail-closed.** Every CV is scanned, and nothing
-  is served until its scan says clean. Two modes (`CV_SCAN_MODE`):
+  is served until its scan says clean. Three modes (`CV_SCAN_MODE`):
   - `s3` (default): the CV goes to a private S3 bucket and AWS GuardDuty
     Malware Protection scans it. The scan is asynchronous, so a new CV shows
     as "scanning" for a few seconds. GuardDuty tags the object; only an
     explicit `NO_THREATS_FOUND` counts as clean. Anything else (no tag yet,
     an error, an unknown value) stays blocked, and a CV that is never
     scanned is marked failed after 15 minutes. Infected files are deleted.
+  - `api`: the CV is sent to a hosted scanning API (Cloudmersive) and is only
+    accepted on an explicit clean answer. A virus hit or an unreadable reply is
+    rejected (400); a missing key, a rejected key, a busy or unreachable
+    service refuses the upload (503). Needs `CLOUD_SCAN_API_KEY`; nothing
+    heavy runs on the server.
   - `clamav`: local disk plus a clamd daemon, scanned before the file is
     saved (an infected upload is refused outright). Start the scanner with
     `docker compose --profile clamav up -d`.
@@ -196,8 +201,9 @@ docker compose up --build
 - Frontend: http://localhost:5173
 - Postgres: localhost:5432
 - CV scanning: set the `S3_BUCKET` and AWS values in `backend/.env` (see
-  `.env.example`). Without them, CV uploads are refused. To scan locally
-  instead, set `CV_SCAN_MODE=clamav` and run
+  `.env.example`), or `CV_SCAN_MODE=api` with a `CLOUD_SCAN_API_KEY`. Without
+  one of them, CV uploads are refused. To scan locally instead, set
+  `CV_SCAN_MODE=clamav` and run
   `docker compose --profile clamav up -d` (the first boot takes a few
   minutes while ClamAV downloads its virus database).
 
@@ -229,7 +235,7 @@ pytest -q
 ```
 
 The suite runs against a temporary SQLite database, a fake clamd client, a
-fake S3 bucket and LinkedIn's mock mode, so it needs neither Postgres,
+fake S3 bucket, a mocked scanning API and LinkedIn's mock mode, so it needs neither Postgres,
 ClamAV, AWS nor LinkedIn. It covers auth (lockout, rate
 limiting, login logging), jobs and templates, the full apply flow, every
 CV rejection path (spoofed type, fake .docx, oversized, infected, scan
