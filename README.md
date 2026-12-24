@@ -45,7 +45,7 @@ This maps directly to the original brief:
 
 ## Tech stack
 
-- **Frontend**: React 18 + React Router, Vite, Axios, Tailwind CSS
+- **Frontend**: React 18 + React Router, Vite, Axios, plain CSS
 - **Backend**: Python, FastAPI, SQLAlchemy 2.0
 - **Database**: PostgreSQL (psycopg3 driver)
 - **Auth**: JWT (PyJWT), bcrypt password hashing (passlib)
