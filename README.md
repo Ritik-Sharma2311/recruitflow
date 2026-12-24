@@ -1,19 +1,23 @@
 # RecruitFlow — Recruiter CRM / Mini ATS
 
 A multi-user recruitment CRM (Applicant Tracking System): recruiters post jobs
-and manage candidates through a hiring pipeline; candidates sign up, browse
-open jobs, and apply with a CV. Built as a portfolio-grade project that's also
+and manage applicants through a hiring pipeline. Applicants don't need an
+account: they apply on a public form, email the hiring address, or comment on
+the job's LinkedIn post, and every one of them lands in the recruiter's inbox. Built as a portfolio-grade project that's also
 meant to be usable by real recruiters.
 
 This maps directly to the original brief:
 
 | Note | Where it lives |
 |---|---|
-| CRM — service, Job Portal | Whole app: recruiter + candidate portal |
+| CRM — service, Job Portal | Whole app: recruiter dashboard + public job page |
 | Live on website | React SPA (frontend) + FastAPI REST API (backend) |
 | LinkedIn templates → Portal | `JobTemplate` model — recruiters save a reusable job-post template and spin up new postings from it |
-| Candidates apply to ongoing jobs, login | Role-based auth (recruiter / candidate), candidate job browsing + apply |
-| CV → Job application → Entries | `Application` row created per CV upload, linked to job + candidate |
+| Applicants apply to ongoing jobs | Public job list and apply form, no login; recruiter-only accounts |
+| Pull details from website forms and LinkedIn comments | Apply form fields, LinkedIn comment import (API where allowed, pasted otherwise) |
+| Applicants and CVs reach the admin inbox | Gmail mailbox watcher + one inbox for every source |
+| No CV: still show the candidate | Profile card (form details, LinkedIn link, "Apply with LinkedIn") so everything is in one place |
+| CV → Job application → Entries | `Application` row per applicant (CV optional), linked to the job and its source |
 | Hire checkpoints in system | `PipelineStage` model — Applied → Screening → Interview → Offer → Hired/Rejected, customizable per job |
 | Shouldn't allow malicious logins | Failed-login tracking, account lockout, per-IP rate limiting on `/login` |
 
@@ -51,12 +55,12 @@ This maps directly to the original brief:
 ## Data model
 
 ```
-User (recruiter | candidate)
+User (recruiters only)
  ├─ JobTemplate (recruiter-owned, reusable job-post template)
  ├─ Job (posted by a recruiter, optionally from a template)
  │   ├─ PipelineStage (ordered checkpoints: Applied, Screening, ...)
  │   ├─ LinkedInPost (auto-created post: text, status, LinkedIn post ID)
- │   └─ Application (candidate_id, cv_file_path, current_stage_id)
+ │   └─ Application (applicant details, source, cv_file_path?, current_stage_id)
  │        └─ ApplicationStageHistory (audit trail of every stage move)
  └─ LoginAttempt (every login attempt, success or fail — brute-force detection)
 ```
@@ -66,8 +70,12 @@ User (recruiter | candidate)
 - `POST /api/auth/signup`, `POST /api/auth/login`
 - `POST/GET /api/job-templates`
 - `POST /api/jobs`, `GET /api/jobs` (open jobs), `GET /api/jobs/mine`, `GET /api/jobs/{id}`
-- `POST /api/applications` (multipart: job_id, cover_note, cv file)
-- `GET /api/applications/me`, `GET /api/applications/job/{job_id}`
+- Public, no login: `GET /api/public/jobs/{id}`, `POST /api/public/jobs/{id}/apply`
+  (multipart form, CV optional), `GET /api/public/linkedin/start` + `/profile` (Apply with LinkedIn)
+- `GET /api/inbox` (all sources; `?source=`, `?unassigned=true`), `GET /api/inbox/status`, `POST /api/inbox/sync`
+- `PATCH /api/applications/{id}/assign` (file an inbox lead under a job)
+- `POST /api/jobs/{id}/linkedin/comments/sync`, `POST /api/jobs/{id}/linkedin/comments/import`
+- `GET /api/applications/job/{job_id}`
 - `GET /api/applications/job/{job_id}/stages`
 - `PATCH /api/applications/{id}/stage` (move a candidate to a different checkpoint)
 - `GET /api/analytics/overview`, `GET /api/analytics/jobs/{job_id}/funnel`
@@ -179,8 +187,7 @@ uploads get real checks, not just a client-supplied label:
   `GET /health` reports whether the scanner/storage is reachable.
 - **No static file serving**: CVs are never exposed at a guessable/public
   URL. They're served through `GET /api/applications/{id}/cv`, which checks
-  the requester is either the recruiter who owns that job or the candidate
-  who submitted it, and always forces a download (`Content-Disposition:
+  the requester is the recruiter who owns the applicant, and always forces a download (`Content-Disposition:
   attachment` + `X-Content-Type-Options: nosniff`) so nothing can render
   inline in the browser.
 - Stored filenames are server-generated (`uuid + extension-from-verified-type`),
@@ -253,9 +260,9 @@ production deployment.
 **Built and tested end-to-end** (backend verified with an automated
 signup → login → post job → apply with CV → move pipeline stage → analytics
 smoke test):
-- Multi-user auth (recruiter/candidate) with lockout + rate limiting
+- Recruiter auth with lockout + rate limiting (applicants have no accounts)
 - Job posting + reusable templates
-- Candidate application flow with CV upload, validated by file signature
+- Public application flow with optional CV upload, validated by file signature
   (tested: a spoofed "fake.pdf" is correctly rejected), served only through
   an authorized download endpoint (tested: a stranger can't fetch someone
   else's CV)
@@ -267,6 +274,41 @@ smoke test):
 - Email verification on signup
 - Recruiter-defined custom pipeline stages via the UI (API already supports it)
 - Resume parsing (auto-extract candidate name/skills from the CV)
-- Notifications (email the candidate when their stage changes)
+- Notifications (email the applicant when their stage changes)
 - Pagination/search/filter on the candidates table for jobs with many applicants
 - Deploy: backend to Render/Railway, frontend to Vercel/Netlify, DB to a managed Postgres
+
+## Where applicants come from
+
+Every source ends up as the same `Application` row (with a `source` of
+`website`, `email` or `linkedin_comment`) and shows up in **Inbox**.
+
+- **Website form** (`/apply/{job}`): name, email, phone, LinkedIn link, company,
+  experience, location, notice period, note, and an optional CV. Open to
+  anyone, so it is rate limited per IP (`PUBLIC_APPLY_RATE_LIMIT`), has a hidden
+  honeypot field, and runs every CV through the same type, size, signature and
+  malware checks. "Apply with LinkedIn" fills in a name and email that LinkedIn
+  has confirmed (scopes `openid profile email` only; the LinkedIn token is
+  discarded straight away).
+- **Email**: set `GMAIL_ADDRESS` and a Gmail *app password*
+  (`GMAIL_APP_PASSWORD`). The server checks the inbox every
+  `INBOX_POLL_SECONDS` (or when you click "Check mailbox"). Each human email
+  becomes a lead: sender as name and email, phone and LinkedIn link picked out
+  of the text, the first PDF/Word attachment scanned like any CV. Mail that
+  names one of your open jobs is filed under it; the rest waits in the inbox to
+  be filed by hand. Newsletters, auto-replies and no-reply senders are skipped.
+  A message stays unread (and is retried) while the scanner is down. Set
+  `INBOX_RECRUITER_EMAIL` if there is more than one recruiter.
+- **LinkedIn comments**: "Sync comments" on a job adds each commenter as an
+  applicant, with the comment as the note and any email, phone or profile
+  link in it filled in. LinkedIn only allows apps to read comments with the
+  `r_member_social_feed` permission (`r_organization_social_feed` for company
+  pages), which it grants to approved developers only; without it LinkedIn
+  answers 403 and the button says so. Once LinkedIn approves it, add the scope
+  to `LINKEDIN_EXTRA_SCOPES` and reconnect. Until then **Paste comments**
+  imports comments copied from LinkedIn. In `LINKEDIN_MODE=mock` the sync adds
+  clearly labelled demo comments.
+- **No CV?** The applicant's profile card still shows everything known (contact
+  details, LinkedIn link, the comment or email they sent) with a ready-made
+  "ask for a CV" email. LinkedIn does not allow reading arbitrary profiles, so
+  the LinkedIn link is a link, not scraped data.
