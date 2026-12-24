@@ -49,7 +49,7 @@ export default function Layout() {
         ))}
 
         <div className="nav-section">Security</div>
-        <div className="nav-item" style={{ cursor: "default" }} title="Every CV is virus-scanned with ClamAV">
+        <div className="nav-item" style={{ cursor: "default" }} title="Every CV is virus-scanned before a recruiter can open it">
           <Icon name="shield" />
           CVs virus-scanned
         </div>

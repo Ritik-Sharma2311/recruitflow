@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../api/client";
 import { downloadCv } from "../api/downloadCv";
@@ -6,9 +6,11 @@ import Avatar from "../components/Avatar";
 import EmptyState from "../components/EmptyState";
 import Icon from "../components/Icon";
 import LinkedInPostCard from "../components/LinkedInPostCard";
+import ScanBadge, { cvBlockedReason, isCvReady } from "../components/ScanBadge";
 import Sheet from "../components/Sheet";
 import { useToast } from "../context/ToastContext";
 import { errorMessage, stageColor, timeAgo } from "../utils/format";
+import { usePollWhilePending } from "../utils/scan";
 
 function CandidateCard({ app, stages, onMove, onOpen, onDownload, dragging, setDragging }) {
   return (
@@ -44,7 +46,15 @@ function CandidateCard({ app, stages, onMove, onOpen, onDownload, dragging, setD
         </select>
         <div className="row" style={{ gap: "0.25rem" }}>
           <span className="faint small" title={new Date(app.created_at).toLocaleString()}>{timeAgo(app.created_at).replace(" ago", "")}</span>
-          <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={() => onDownload(app)} title="Download CV" aria-label="Download CV">
+          <ScanBadge status={app.cv_scan_status} />
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon btn-sm"
+            onClick={() => onDownload(app)}
+            disabled={!isCvReady(app)}
+            title={isCvReady(app) ? "Download CV" : cvBlockedReason(app)}
+            aria-label="Download CV"
+          >
             <Icon name="download" size={15} />
           </button>
         </div>
@@ -78,6 +88,13 @@ export default function JobDetail() {
     }
     load().catch(() => setLoading(false));
   }, [jobId]);
+
+  const reloadApplications = useCallback(async () => {
+    const { data } = await api.get(`/api/applications/job/${jobId}`);
+    setApplications(data);
+    setSelected((current) => (current ? data.find((a) => a.id === current.id) || current : current));
+  }, [jobId]);
+  usePollWhilePending(applications, reloadApplications);
 
   const byStage = useMemo(() => {
     const groups = Object.fromEntries(stages.map((s) => [s.id, []]));
@@ -250,7 +267,13 @@ export default function JobDetail() {
         title={selected?.candidate_name || "Candidate"}
         subtitle={`Applied ${timeAgo(selected?.created_at)} for ${job.title}`}
         footer={selected && (
-          <button type="button" className="btn btn-primary" onClick={() => handleDownload(selected)}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => handleDownload(selected)}
+            disabled={!isCvReady(selected)}
+            title={isCvReady(selected) ? undefined : cvBlockedReason(selected)}
+          >
             <Icon name="download" size={16} /> Download CV
           </button>
         )}
@@ -290,7 +313,11 @@ export default function JobDetail() {
 
             <div className="security-note">
               <Icon name="shield" size={18} />
-              <span>This CV passed the file-type check and a ClamAV virus scan before it was saved.</span>
+              <span>
+                {selected.cv_scan_status === "clean"
+                  ? "This CV passed the file-type check and a malware scan."
+                  : cvBlockedReason(selected)}
+              </span>
             </div>
           </div>
         )}

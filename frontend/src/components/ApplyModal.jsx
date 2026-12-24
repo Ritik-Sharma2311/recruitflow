@@ -10,7 +10,7 @@ const ALLOWED = ["pdf", "doc", "docx"];
 const MAX_BYTES = 5 * 1024 * 1024;
 
 // Quick checks in the browser for a friendly message. The server still does
-// the real validation (file signature + ClamAV virus scan).
+// the real validation (file signature + malware scan).
 function checkFile(file) {
   const ext = file.name.split(".").pop()?.toLowerCase();
   if (!ALLOWED.includes(ext)) return "Please upload a PDF or Word document (.pdf, .doc, .docx).";
@@ -56,7 +56,7 @@ export default function ApplyModal({ job, onClose, onApplied }) {
     setError(null);
     try {
       await api.post("/api/applications", formData, { headers: { "Content-Type": "multipart/form-data" } });
-      toast.success("Application submitted", job.title);
+      toast.success("Application submitted", "Your CV is being scanned for viruses.");
       onApplied(job.id);
       onClose();
     } catch (err) {
@@ -142,7 +142,7 @@ export default function ApplyModal({ job, onClose, onApplied }) {
           ) : (
             <div className="security-note">
               <Icon name="shield" size={18} />
-              <span>Your CV is checked and virus-scanned before the recruiter ever sees it.</span>
+              <span>Your CV is checked and virus-scanned before the recruiter can open it.</span>
             </div>
           )}
         </form>

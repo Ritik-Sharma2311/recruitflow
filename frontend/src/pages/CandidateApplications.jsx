@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import { downloadCv } from "../api/downloadCv";
 import EmptyState from "../components/EmptyState";
 import Icon from "../components/Icon";
+import ScanBadge, { cvBlockedReason, isCvReady } from "../components/ScanBadge";
 import { useToast } from "../context/ToastContext";
 import { stageColor, timeAgo } from "../utils/format";
+import { usePollWhilePending } from "../utils/scan";
 
 // Progress tracker across a job's stages. "Rejected" isn't a step on the way
 // to "Hired", so it's shown as a separate message instead.
@@ -42,6 +44,12 @@ export default function CandidateApplications() {
     }
     load();
   }, []);
+
+  const reloadApplications = useCallback(async () => {
+    const { data } = await api.get("/api/applications/me");
+    setApplications(data);
+  }, []);
+  usePollWhilePending(applications, reloadApplications);
 
   async function handleDownload(id) {
     try {
@@ -93,7 +101,14 @@ export default function CandidateApplications() {
                   </div>
                   <div className="row">
                     <span className="pill pill-dot" style={{ background: `${stageColor(stage)}1f`, color: stageColor(stage) }}>{stage}</span>
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleDownload(app.id)}>
+                    <ScanBadge status={app.cv_scan_status} />
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => handleDownload(app.id)}
+                      disabled={!isCvReady(app)}
+                      title={isCvReady(app) ? undefined : cvBlockedReason(app)}
+                    >
                       <Icon name="download" size={14} /> My CV
                     </button>
                   </div>
