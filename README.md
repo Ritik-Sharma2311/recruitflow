@@ -159,13 +159,19 @@ uploads get real checks, not just a client-supplied label:
   `virus.exe` renamed to `resume.pdf` is rejected.
 - **Size cap** (5MB default) enforced while reading, so an oversized upload
   can't exhaust memory/disk first.
-- **Mandatory ClamAV virus scan** (the `clamav` service in
-  `docker-compose.yml`): every CV is scanned for actual malware signatures —
-  catches a well-formed PDF/Word doc with an embedded exploit/macro payload,
-  which signature-checking alone can't. It fails closed: an upload is only
-  accepted when ClamAV reports it clean, so an infected file, a scan error or
-  an unreachable scanner all reject it. `GET /health` reports whether ClamAV
-  is up.
+- **Mandatory malware scan, fail-closed.** Every CV is scanned, and nothing
+  is served until its scan says clean. Two modes (`CV_SCAN_MODE`):
+  - `s3` (default): the CV goes to a private S3 bucket and AWS GuardDuty
+    Malware Protection scans it. The scan is asynchronous, so a new CV shows
+    as "scanning" for a few seconds. GuardDuty tags the object; only an
+    explicit `NO_THREATS_FOUND` counts as clean. Anything else (no tag yet,
+    an error, an unknown value) stays blocked, and a CV that is never
+    scanned is marked failed after 15 minutes. Infected files are deleted.
+  - `clamav`: local disk plus a clamd daemon, scanned before the file is
+    saved (an infected upload is refused outright). Start the scanner with
+    `docker compose --profile clamav up -d`.
+
+  `GET /health` reports whether the scanner/storage is reachable.
 - **No static file serving**: CVs are never exposed at a guessable/public
   URL. They're served through `GET /api/applications/{id}/cv`, which checks
   the requester is either the recruiter who owns that job or the candidate
@@ -189,8 +195,11 @@ docker compose up --build
 - Backend: http://localhost:8000 (docs at `/docs`)
 - Frontend: http://localhost:5173
 - Postgres: localhost:5432
-- ClamAV: localhost:3310 (first boot takes a few minutes while it downloads
-  its virus database; the backend starts once ClamAV is healthy)
+- CV scanning: set the `S3_BUCKET` and AWS values in `backend/.env` (see
+  `.env.example`). Without them, CV uploads are refused. To scan locally
+  instead, set `CV_SCAN_MODE=clamav` and run
+  `docker compose --profile clamav up -d` (the first boot takes a few
+  minutes while ClamAV downloads its virus database).
 
 ### Option B — manual
 
@@ -200,9 +209,9 @@ cd backend
 python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env   # point DATABASE_URL at your local Postgres
-# CV uploads need ClamAV. Easiest is to run just that container and set
-# CLAMD_HOST=localhost in .env:
-#   docker compose up -d clamav
+# CV uploads need a scanner: either the S3 settings in .env, or ClamAV
+# (CV_SCAN_MODE=clamav, CLAMD_HOST=localhost, and run
+#   docker compose --profile clamav up -d clamav)
 uvicorn app.main:app --reload
 
 # Frontend (separate terminal)
@@ -219,11 +228,13 @@ pip install -r requirements-dev.txt
 pytest -q
 ```
 
-The suite runs against a temporary SQLite database, a fake clamd client and
-LinkedIn's mock mode, so it needs neither Postgres, ClamAV nor LinkedIn. It covers auth (lockout, rate
+The suite runs against a temporary SQLite database, a fake clamd client, a
+fake S3 bucket and LinkedIn's mock mode, so it needs neither Postgres,
+ClamAV, AWS nor LinkedIn. It covers auth (lockout, rate
 limiting, login logging), jobs and templates, the full apply flow, every
 CV rejection path (spoofed type, fake .docx, oversized, infected, scan
-error, scanner down), CV download permissions, stage moves, analytics and
+error, scanner down), the S3/GuardDuty scan flow (pending, clean, infected,
+failed, timeout), CV download permissions, stage moves, analytics and
 LinkedIn auto-posting (including the real API publisher against a fake
 HTTP transport).
 

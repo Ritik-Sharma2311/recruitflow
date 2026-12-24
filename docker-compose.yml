@@ -11,10 +11,12 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
 
-  # Virus scanning for uploaded CVs. Required: the backend rejects every
-  # upload while this is down. The first boot downloads the virus database,
-  # which takes a few minutes, so the backend waits for it to be healthy.
+  # Optional local virus scanner. Only needed when CV_SCAN_MODE=clamav in
+  # backend/.env (the default is s3, where AWS GuardDuty does the scanning).
+  # Start it with: docker compose --profile clamav up -d
+  # The first boot downloads the virus database, which takes a few minutes.
   clamav:
+    profiles: ["clamav"]
     image: clamav/clamav:1.4
     ports:
       - "3310:3310"
@@ -36,8 +38,6 @@ services:
     depends_on:
       db:
         condition: service_started
-      clamav:
-        condition: service_healthy
     volumes:
       - ./backend:/app
 
