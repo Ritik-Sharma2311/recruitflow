@@ -30,6 +30,7 @@ from email.header import decode_header, make_header
 from email.message import EmailMessage
 from email.utils import parseaddr
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -45,6 +46,8 @@ from app.services.mailer import mailbox_configured, notify_new_application
 logger = logging.getLogger("gmail_inbox")
 
 MAX_PER_POLL = 25
+# Messages that crash don't use up the allowance, so they can't block newer mail; this caps one check.
+MAX_ATTEMPTS_PER_POLL = MAX_PER_POLL * 4
 MAX_BODY_CHARS = 4000
 MAX_MESSAGE_BYTES = 25 * 1024 * 1024
 _TAG = re.compile(r"<[^<>]*>")
@@ -150,7 +153,7 @@ def _message_size(imap, msg_id) -> int:
 
 def resolve_recruiter(db: Session) -> User | None:
     if settings.INBOX_RECRUITER_EMAIL:
-        return db.query(User).filter(User.email == settings.INBOX_RECRUITER_EMAIL.lower()).first()
+        return db.query(User).filter(func.lower(User.email) == settings.INBOX_RECRUITER_EMAIL.lower()).first()
     recruiters = db.query(User).filter(User.role == UserRole.RECRUITER, User.is_active.is_(True)).limit(2).all()
     return recruiters[0] if len(recruiters) == 1 else None
 
@@ -158,9 +161,18 @@ def resolve_recruiter(db: Session) -> User | None:
 def match_job(db: Session, recruiter_id: uuid.UUID, subject: str, body: str) -> Job | None:
     """The one open job whose title appears in the subject (else the body); None if zero or several do."""
     jobs = db.query(Job).filter(Job.recruiter_id == recruiter_id, Job.status == JobStatus.OPEN).all()
+    titles = {j.id: j.title.strip().lower() for j in jobs}
     for text in (subject, body):
         lowered = text.lower()
-        hits = [j for j in jobs if j.title.strip() and j.title.strip().lower() in lowered]
+        hits = [  # whole words only: a job called "HR" must not match "through"
+            j for j in jobs
+            if titles[j.id] and re.search(rf"(?<!\w){re.escape(titles[j.id])}(?!\w)", lowered)
+        ]
+        # "Senior Data Engineer" also contains "Data Engineer": the longer title is what was meant.
+        hits = [
+            j for j in hits
+            if not any(titles[j.id] != titles[k.id] and titles[j.id] in titles[k.id] for k in hits)
+        ]
         if len(hits) == 1:
             return hits[0]
         if len(hits) > 1:
@@ -263,6 +275,14 @@ def _add_emailed_cv(db: Session, application, cv_path, storage, cv_status, note)
         raise
 
 
+def _search_criteria() -> list[str]:
+    if not settings.INBOX_START_DATE:
+        return ["UNSEEN"]
+    since = datetime.strptime(settings.INBOX_START_DATE, "%Y-%m-%d")
+    months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()  # IMAP wants English names
+    return ["UNSEEN", "SINCE", f"{since.day:02d}-{months[since.month - 1]}-{since.year}"]
+
+
 def poll_mailbox() -> PollResult:
     """Check the mailbox once. Safe to call from the background thread and from the Sync button."""
     result = PollResult()
@@ -284,19 +304,24 @@ def poll_mailbox() -> PollResult:
         imap = _imap_ssl(settings.IMAP_HOST)
         imap.login(settings.GMAIL_ADDRESS, settings.GMAIL_APP_PASSWORD)
         imap.select("INBOX")
-        kind, data = imap.search(None, "UNSEEN")
-        ids = data[0].split()[:MAX_PER_POLL] if kind == "OK" and data and data[0] else []
+        kind, data = imap.search(None, *_search_criteria())
+        ids = data[0].split()[:MAX_ATTEMPTS_PER_POLL] if kind == "OK" and data and data[0] else []
+        allowance = MAX_PER_POLL
         for msg_id in ids:
+            if allowance <= 0:
+                break
             if _message_size(imap, msg_id) > MAX_MESSAGE_BYTES:
                 logger.warning("Skipped an email over %s bytes; it is flagged in the mailbox", MAX_MESSAGE_BYTES)
                 imap.store(msg_id, "+FLAGS", "(\\Seen \\Flagged)")
                 result.skipped += 1
+                allowance -= 1
                 continue
             kind, parts = imap.fetch(msg_id, "(BODY.PEEK[])")  # PEEK: don't mark it read yet
             raw = next((p[1] for p in parts if isinstance(p, tuple)), None) if kind == "OK" else None
             if raw is None:
                 continue
             message = message_from_bytes(raw, policy=policy.default)
+            already = len(result.created_ids)
             try:
                 handled = _process(db, message, recruiter, result)
             except Exception:
@@ -304,10 +329,15 @@ def poll_mailbox() -> PollResult:
                 db.rollback()
                 result.retry_later += 1
                 continue
+            allowance -= 1
             if handled:
                 imap.store(msg_id, "+FLAGS", "\\Seen")
-        for application_id in result.created_ids:
-            notify_new_application(application_id)
+            # Alert straight away, so a dropped connection later on doesn't lose it.
+            for application_id in result.created_ids[already:]:
+                try:
+                    notify_new_application(application_id)
+                except Exception:
+                    logger.exception("Could not send a new-applicant alert")
     except (imaplib.IMAP4.error, OSError) as exc:
         # Never log the exception text: it can echo the login line.
         logger.warning("Mailbox check failed: %s", type(exc).__name__)
@@ -342,7 +372,11 @@ def _loop() -> None:
 
 
 def start_worker() -> bool:
-    if not (mailbox_configured() and settings.INBOX_POLL_SECONDS > 0):
+    if not mailbox_configured():
+        return False
+    if not settings.INBOX_RECRUITER_EMAIL:
+        logger.error("Set INBOX_RECRUITER_EMAIL: without it, a second recruiter account stops the mailbox check")
+    if settings.INBOX_POLL_SECONDS <= 0:
         return False
     _stop.clear()
     threading.Thread(target=_loop, name="inbox-poller", daemon=True).start()

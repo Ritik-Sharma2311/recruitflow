@@ -49,10 +49,19 @@ def inbox(
     return applications
 
 
+def _owned_by_other(db: Session, recruiter: User) -> bool:
+    owner = gmail_inbox.resolve_recruiter(db)
+    return owner is not None and owner.id != recruiter.id
+
+
 @router.get("/inbox/status")
-def inbox_status(recruiter: User = Depends(require_recruiter)):
+def inbox_status(recruiter: User = Depends(require_recruiter), db: Session = Depends(get_db)):
+    if mailbox_configured() and _owned_by_other(db, recruiter):
+        return {"mailbox_configured": False, "owned_by_other": True, "mailbox": None, "auto_check_seconds": 0,
+                "last_sync": None, "last_result": None, "last_error": None}
     state = gmail_inbox.state
     return {
+        "owned_by_other": False,
         "mailbox_configured": mailbox_configured(),
         "mailbox": settings.GMAIL_ADDRESS or None,
         "auto_check_seconds": settings.INBOX_POLL_SECONDS if mailbox_configured() else 0,
@@ -63,13 +72,16 @@ def inbox_status(recruiter: User = Depends(require_recruiter)):
 
 
 @router.post("/inbox/sync")
-def sync_mailbox(recruiter: User = Depends(require_recruiter)):
+def sync_mailbox(recruiter: User = Depends(require_recruiter), db: Session = Depends(get_db)):
     """Check the hiring mailbox right now."""
     if not mailbox_configured():
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "The hiring mailbox isn't set up yet: add GMAIL_ADDRESS and GMAIL_APP_PASSWORD.",
         )
+    if _owned_by_other(db, recruiter):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "The hiring mailbox belongs to another account.")
+    db.close()  # don't hold a connection while Gmail is being read
     result = gmail_inbox.poll_mailbox()
     if result.error:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, result.error)
@@ -134,7 +146,7 @@ def import_pasted_comments(
 ):
     """Import comments the recruiter copied from LinkedIn (works without any LinkedIn permission)."""
     job = _own_job(db, job_id, recruiter)
-    comments = linkedin_comments.parse_pasted(payload.text)
+    comments = linkedin_comments.parse_pasted(payload.text, job.id)
     if not comments:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "No comments found in that text.")
     result = linkedin_comments.import_comments(db, job, comments, "manual")

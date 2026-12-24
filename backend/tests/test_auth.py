@@ -122,3 +122,20 @@ def test_one_wrong_password_after_a_lock_expires_does_not_lock_again(client, rec
     db.close()
     assert login(client, "rec@example.com", "wrong").status_code == 401
     assert login(client, "rec@example.com").status_code == 200
+
+
+def test_email_case_does_not_matter(client):
+    signup(client, "Mixed@Example.com", "recruiter")
+    assert login(client, "mixed@example.com").status_code == 200
+    res = client.post("/api/auth/signup", json={"email": "MIXED@example.com", "full_name": "x", "password": "password123", "role": "recruiter"})
+    assert res.status_code == 400
+
+
+def test_signup_can_require_an_invite_code(client, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "SIGNUP_CODE", "let-me-in")
+    body = {"email": "a@example.com", "full_name": "A", "password": "password123", "role": "recruiter"}
+    assert client.post("/api/auth/signup", json=body).status_code == 403
+    assert client.post("/api/auth/signup", json={**body, "signup_code": "wrong"}).status_code == 403
+    assert client.post("/api/auth/signup", json={**body, "signup_code": "let-me-in"}).status_code == 201

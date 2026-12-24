@@ -320,3 +320,46 @@ def test_a_late_emailed_cv_is_pending_not_failed(client, recruiter, job, mailbox
     sync(client, recruiter)
     [row] = applicants_of(client, recruiter, job["id"])
     assert row["cv_scan_status"] == "pending"
+
+
+def test_only_the_mailbox_owner_sees_and_syncs_it(client, recruiter, mailbox, monkeypatch):
+    other = auth_header(client, "rec2@example.com", "recruiter")
+    monkeypatch.setattr(settings, "INBOX_RECRUITER_EMAIL", "REC@example.com")
+    status = client.get("/api/inbox/status", headers=other).json()
+    assert status["mailbox"] is None and status["mailbox_configured"] is False and status["owned_by_other"]
+    assert sync(client, other).status_code == 403
+    assert sync(client, recruiter).status_code == 200
+
+
+def test_short_titles_match_whole_words_and_the_longer_title_wins(client, recruiter, mailbox):
+    for title in ("HR", "Data Engineer", "Senior Data Engineer"):
+        client.post("/api/jobs", json={"title": title, "description": "d"}, headers=recruiter)
+    mailbox.inbox = [
+        make_mail(sender="a@example.com", message_id="<a@x>", subject="Please read through my CV", body="x"),
+        make_mail(sender="b@example.com", message_id="<b@x>", subject="Senior Data Engineer role", body="x"),
+    ]
+    sync(client, recruiter)
+    by_email = {a["candidate_email"]: a["job_title"] for a in client.get("/api/inbox", headers=recruiter).json()}
+    assert by_email == {"a@example.com": None, "b@example.com": "Senior Data Engineer"}
+
+
+def test_failing_messages_do_not_block_newer_mail(client, recruiter, mailbox, monkeypatch):
+    real = gmail_inbox._process
+
+    def flaky(db, message, owner, result):
+        if "bad" in str(message["Subject"]):
+            raise RuntimeError("boom")
+        return real(db, message, owner, result)
+
+    monkeypatch.setattr(gmail_inbox, "_process", flaky)
+    mailbox.inbox = [make_mail(subject="bad", message_id=f"<{i}@x>") for i in range(30)]
+    mailbox.inbox.append(make_mail(subject="good", sender="new@example.com", message_id="<good@x>"))
+    assert sync(client, recruiter).json()["created"] == 1
+
+
+def test_old_mail_can_be_left_alone(client, recruiter, mailbox, monkeypatch):
+    seen = []
+    monkeypatch.setattr(mailbox, "search", lambda self, charset, *criteria: seen.append(criteria) or ("OK", [b""]))
+    monkeypatch.setattr(settings, "INBOX_START_DATE", "2026-12-25")
+    sync(client, recruiter)
+    assert seen == [("UNSEEN", "SINCE", "25-Dec-2026")]

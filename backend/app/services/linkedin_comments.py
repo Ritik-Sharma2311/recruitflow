@@ -234,12 +234,12 @@ def sync_job_comments(db: Session, job: Job) -> SyncResult:
     return result
 
 
-def parse_pasted(text: str) -> list[RawComment]:
+def parse_pasted(text: str, job_id: uuid.UUID) -> list[RawComment]:
     """
     Pasted comments, one per line: "Name | comment" or "Name | profile link | comment".
     Lines without a "|" are treated as a comment from an unnamed member.
     """
-    comments = []
+    comments, unnamed_repeats = [], {}
     for line in text.splitlines():
         line = line.strip()
         if not line:
@@ -252,6 +252,10 @@ def parse_pasted(text: str) -> list[RawComment]:
             name, profile, body = parts[0], parts[1], " | ".join(parts[2:])
         if not body:
             continue
-        digest = uuid.uuid5(uuid.NAMESPACE_URL, f"{name}|{body}")
+        key = f"{job_id}|{name}|{body}"
+        if not name:  # two people can both write just "Interested"
+            unnamed_repeats[body] = unnamed_repeats.get(body, 0) + 1
+            key += f"#{unnamed_repeats[body]}"
+        digest = uuid.uuid5(uuid.NAMESPACE_URL, key)
         comments.append(RawComment(ref=f"paste:{digest}", text=body, name=name or None, profile_url=profile or None))
     return comments

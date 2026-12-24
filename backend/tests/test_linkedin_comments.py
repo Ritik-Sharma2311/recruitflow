@@ -285,3 +285,15 @@ def test_a_commenter_can_still_apply_on_the_form(client, recruiter, job):
     assert row["has_cv"] and row["source"] == "website" and row["candidate_name"] == "Ravi Kumar"
     assert "Interested" in row["cover_note"]
     assert apply(client, who, job["id"]).status_code == 400  # a second form submission is still refused
+
+
+def test_the_same_pasted_text_works_on_two_jobs(client, recruiter, job):
+    other = client.post("/api/jobs", json={"title": "Designer", "description": "d"}, headers=recruiter).json()
+
+    def paste(job_id, text):
+        return client.post(f"/api/jobs/{job_id}/linkedin/comments/import", json={"text": text}, headers=recruiter).json()
+
+    assert paste(job["id"], "Sam | Interested")["created"] == 1
+    assert paste(other["id"], "Sam | Interested")["created"] == 1
+    assert paste(other["id"], "Sam | Interested")["created"] == 0
+    assert paste(job["id"], "Interested\nInterested")["created"] == 2

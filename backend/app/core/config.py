@@ -1,6 +1,8 @@
 """
 App-wide settings, loaded from environment variables (.env in dev).
 """
+from datetime import datetime
+
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -32,6 +34,16 @@ class Settings(BaseSettings):
                 'python -c "import secrets; print(secrets.token_urlsafe(48))"'
             )
         return value
+
+    @field_validator("INBOX_START_DATE")
+    @classmethod
+    def valid_start_date(cls, value: str) -> str:
+        if value:
+            datetime.strptime(value, "%Y-%m-%d")  # raises with a readable message
+        return value
+
+    # When set, creating a recruiter account needs this code. Empty = open signup.
+    SIGNUP_CODE: str = ""
 
     # Anti-malicious-login protection
     MAX_FAILED_LOGIN_ATTEMPTS: int = 5
@@ -126,6 +138,8 @@ class Settings(BaseSettings):
     INBOX_RECRUITER_EMAIL: str = ""
     # How often the server checks the mailbox; 0 = only when "Sync" is clicked.
     INBOX_POLL_SECONDS: int = 60
+    # Ignore mail received before this date (YYYY-MM-DD). Empty = all unread mail.
+    INBOX_START_DATE: str = ""
     # Email the recruiter when a new applicant arrives.
     NOTIFY_ON_NEW_APPLICATION: bool = True
 

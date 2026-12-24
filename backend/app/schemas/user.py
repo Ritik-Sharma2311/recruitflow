@@ -11,6 +11,7 @@ class UserCreate(BaseModel):
     role: UserRole
     company_name: str | None = None
     headline: str | None = None
+    signup_code: str | None = None
 
 
 class UserOut(BaseModel):
