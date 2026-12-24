@@ -37,8 +37,8 @@ export function AuthProvider({ children }) {
     return data.role;
   }
 
-  async function signup({ email, password, full_name, company_name }) {
-    await api.post("/api/auth/signup", { email, password, full_name, role: "recruiter", company_name });
+  async function signup({ email, password, full_name, company_name, signup_code }) {
+    await api.post("/api/auth/signup", { email, password, full_name, role: "recruiter", company_name, signup_code: signup_code || null });
   }
 
   const value = { token, role, user, isAuthenticated: !!token, login, signup, logout };

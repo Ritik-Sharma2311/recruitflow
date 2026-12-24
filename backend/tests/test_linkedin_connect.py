@@ -5,7 +5,7 @@ from urllib.parse import parse_qs, urlparse
 
 import httpx
 import pytest
-from jose import jwt
+import jwt
 
 from app.api import linkedin_oauth
 from app.core.config import settings

@@ -8,7 +8,7 @@ Password hashing + JWT helpers, and the anti-malicious-login building blocks:
 """
 from datetime import datetime, timedelta, timezone
 
-from jose import jwt
+import jwt
 from passlib.context import CryptContext
 
 from app.core.config import settings

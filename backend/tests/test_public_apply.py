@@ -1,6 +1,6 @@
 """The public apply form: no login, optional CV, every field checked."""
 import pytest
-from jose import jwt
+import jwt
 
 from app.api.public import sign_profile_token
 from app.core.config import settings

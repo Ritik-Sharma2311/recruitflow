@@ -48,7 +48,7 @@ This maps directly to the original brief:
 - **Frontend**: React 18 + React Router, Vite, Axios, Tailwind CSS
 - **Backend**: Python, FastAPI, SQLAlchemy 2.0
 - **Database**: PostgreSQL (psycopg3 driver)
-- **Auth**: JWT (python-jose), bcrypt password hashing (passlib)
+- **Auth**: JWT (PyJWT), bcrypt password hashing (passlib)
 - **Rate limiting**: slowapi
 - **Containerization**: Docker + docker-compose
 

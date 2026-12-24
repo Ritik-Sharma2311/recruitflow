@@ -24,7 +24,7 @@ from urllib.parse import urlencode
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import RedirectResponse
-from jose import JWTError, jwt
+import jwt
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_recruiter
@@ -110,7 +110,7 @@ def _recruiter_from_state(state: str | None, db: Session) -> User | None:
         if payload.get("purpose") != STATE_PURPOSE:
             return None
         user = db.get(User, uuid.UUID(payload["sub"]))
-    except (JWTError, KeyError, ValueError):
+    except (jwt.PyJWTError, KeyError, ValueError):
         return None
     if user is None or user.role != UserRole.RECRUITER or not user.is_active:
         return None
@@ -122,7 +122,7 @@ def _apply_job_from_state(state: str | None) -> str | None:
         return None
     try:
         payload = jwt.decode(state, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-    except JWTError:
+    except jwt.PyJWTError:
         return None
     return payload.get("job_id") if payload.get("purpose") == "linkedin_apply" else None
 
