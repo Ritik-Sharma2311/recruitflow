@@ -46,6 +46,8 @@ logger = logging.getLogger("gmail_inbox")
 
 MAX_PER_POLL = 25
 MAX_BODY_CHARS = 4000
+MAX_MESSAGE_BYTES = 25 * 1024 * 1024
+_TAG = re.compile(r"<[^<>]*>")
 _poll_lock = threading.Lock()
 
 
@@ -77,6 +79,25 @@ def _decode(value: str | None) -> str:
         return value.strip()
 
 
+def _strip_html(html: str) -> str:
+    """Drop tags, and everything inside <script>/<style>, in one linear pass (mail is untrusted input)."""
+    out, pos, skip = [], 0, None
+    for match in _TAG.finditer(html):
+        if skip is None:
+            out.append(html[pos:match.start()])
+        pos = match.end()
+        words = match.group(0)[1:-1].strip().lower().split(None, 1)
+        name = words[0] if words else ""
+        if skip is None and name in ("script", "style"):
+            skip = name
+        elif skip and name == "/" + skip:
+            skip = None
+        out.append(" ")
+    if skip is None:
+        out.append(html[pos:])
+    return "".join(out)
+
+
 def _body_text(message: EmailMessage) -> str:
     part = message.get_body(preferencelist=("plain", "html"))
     if part is None:
@@ -86,8 +107,7 @@ def _body_text(message: EmailMessage) -> str:
     except Exception:
         return ""
     if part.get_content_type() == "text/html":
-        text = re.sub(r"(?is)<(script|style).*?</\1>", " ", text)
-        text = re.sub(r"<[^>]+>", " ", text)
+        text = _strip_html(text)
     return re.sub(r"[ \t]+", " ", re.sub(r"\r\n?", "\n", text)).strip()
 
 
@@ -116,6 +136,15 @@ def _attachment(message: EmailMessage):
             if payload is not None:
                 return payload, content_type
     return None
+
+
+def _message_size(imap, msg_id) -> int:
+    """The size Gmail reports, so a huge message is never downloaded. 0 if unknown."""
+    kind, data = imap.fetch(msg_id, "(RFC822.SIZE)")
+    if kind != "OK" or not data or not isinstance(data[0], bytes):
+        return 0
+    found = re.search(rb"RFC822.SIZE (\d+)", data[0])
+    return int(found.group(1)) if found else 0
 
 
 def resolve_recruiter(db: Session) -> User | None:
@@ -235,6 +264,11 @@ def poll_mailbox() -> PollResult:
         kind, data = imap.search(None, "UNSEEN")
         ids = data[0].split()[:MAX_PER_POLL] if kind == "OK" and data and data[0] else []
         for msg_id in ids:
+            if _message_size(imap, msg_id) > MAX_MESSAGE_BYTES:
+                logger.warning("Skipped an email over %s bytes; it is flagged in the mailbox", MAX_MESSAGE_BYTES)
+                imap.store(msg_id, "+FLAGS", "(\\Seen \\Flagged)")
+                result.skipped += 1
+                continue
             kind, parts = imap.fetch(msg_id, "(BODY.PEEK[])")  # PEEK: don't mark it read yet
             raw = next((p[1] for p in parts if isinstance(p, tuple)), None) if kind == "OK" else None
             if raw is None:

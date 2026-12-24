@@ -257,3 +257,18 @@ def test_contact_extraction():
     assert found["linkedin_url"] == "https://www.linkedin.com/in/some-one"
     assert "98765" in found["phone"]
     assert extract_contacts("nothing here") == {}
+
+
+def test_an_unreadable_linkedin_token_is_explained_not_a_500(client, recruiter, job):
+    from app.db.session import SessionLocal
+    from app.models.linkedin import LinkedInConnection, LinkedInPost
+    from app.models.user import User
+
+    db = SessionLocal()
+    user = db.query(User).one()
+    db.add(LinkedInConnection(user_id=user.id, member_id="m1", access_token_encrypted="garbage"))
+    db.query(LinkedInPost).update({"mode": "profile"})
+    db.commit()
+    db.close()
+    res = client.post(f"/api/jobs/{job['id']}/linkedin/comments/sync", headers=recruiter)
+    assert res.status_code == 409 and "Reconnect" in res.json()["detail"]

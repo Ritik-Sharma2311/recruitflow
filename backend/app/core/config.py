@@ -1,11 +1,15 @@
 """
 App-wide settings, loaded from environment variables (.env in dev).
 """
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Values that appear in this repository, so anyone can read them.
+PUBLIC_SECRET_KEYS = {"change-me-in-production", "replace-with-a-long-random-string"}
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", validate_default=True)
 
     # App
     PROJECT_NAME: str = "RecruitFlow"
@@ -18,6 +22,16 @@ class Settings(BaseSettings):
     SECRET_KEY: str = "change-me-in-production"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 1 day
+
+    @field_validator("SECRET_KEY")
+    @classmethod
+    def strong_secret_key(cls, value: str) -> str:
+        if value in PUBLIC_SECRET_KEYS or len(value) < 32:
+            raise ValueError(
+                "SECRET_KEY must be a private random value of at least 32 characters. Generate one with: "
+                'python -c "import secrets; print(secrets.token_urlsafe(48))"'
+            )
+        return value
 
     # Anti-malicious-login protection
     MAX_FAILED_LOGIN_ATTEMPTS: int = 5

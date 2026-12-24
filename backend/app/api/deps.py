@@ -21,7 +21,7 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     try:
         payload = decode_access_token(token)
         raw_user_id = payload.get("sub")
-        if raw_user_id is None:
+        if raw_user_id is None or payload.get("typ") != "access":
             raise credentials_exception
         user_id = uuid.UUID(raw_user_id)
     except (JWTError, ValueError):

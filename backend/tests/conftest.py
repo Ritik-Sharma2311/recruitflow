@@ -10,7 +10,7 @@ import pytest
 _TMP = tempfile.mkdtemp(prefix="recruitflow-tests-")
 os.environ["DATABASE_URL"] = f"sqlite:///{os.path.join(_TMP, 'test.db')}"
 os.environ["CV_UPLOAD_DIR"] = os.path.join(_TMP, "cvs")
-os.environ["SECRET_KEY"] = "test-secret-key"
+os.environ["SECRET_KEY"] = "test-secret-key-0123456789-abcdefghij"
 os.environ["LINKEDIN_MODE"] = "mock"
 # Most tests exercise the ClamAV-on-local-disk path; the S3 tests switch mode
 # through the `s3_mode` fixture.

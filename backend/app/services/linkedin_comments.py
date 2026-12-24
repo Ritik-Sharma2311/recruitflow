@@ -212,7 +212,11 @@ def sync_job_comments(db: Session, job: Job) -> SyncResult:
     if post.mode == "profile" and connection is not None:
         if connection.is_expired:
             raise CommentsError("Your LinkedIn connection has expired. Reconnect LinkedIn, then try again.")
-        token, author = decrypt(connection.access_token_encrypted), f"urn:li:person:{connection.member_id}"
+        try:
+            token = decrypt(connection.access_token_encrypted)
+        except ValueError as exc:
+            raise CommentsError("The saved LinkedIn sign-in can't be read. Reconnect LinkedIn, then try again.") from exc
+        author = f"urn:li:person:{connection.member_id}"
     elif settings.LINKEDIN_ACCESS_TOKEN:
         token = settings.LINKEDIN_ACCESS_TOKEN
         author = (
