@@ -17,7 +17,7 @@ from app.db.session import SessionLocal
 from app.models.application import Application
 from app.services.cv_storage import ScanStatus, status_from_guardduty_tag
 
-from .conftest import PDF_BYTES, apply, auth_header, upload_dir_files
+from .conftest import PDF_BYTES, apply, applicants_of, auth_header, upload_dir_files
 
 
 def stored_status(app_id):
@@ -36,7 +36,7 @@ def test_upload_goes_to_s3_as_pending(client, candidate, job, s3_mode):
     res = apply(client, candidate, job["id"])
     assert res.status_code == 201, res.text
     body = res.json()
-    assert body["cv_scan_status"] == "pending"
+    assert stored_status(body["id"]) == "pending"
     assert "cv_file_path" not in body
 
     assert upload_dir_files() == []  # nothing is written to local disk
@@ -50,10 +50,9 @@ def test_upload_goes_to_s3_as_pending(client, candidate, job, s3_mode):
 
 def test_unscanned_cv_cannot_be_downloaded(client, recruiter, candidate, job, s3_mode):
     app_id = apply(client, candidate, job["id"]).json()["id"]
-    for who in (recruiter, candidate):
-        res = download(client, who, app_id)
-        assert res.status_code == 409
-        assert "being scanned" in res.json()["detail"]
+    res = download(client, recruiter, app_id)
+    assert res.status_code == 409
+    assert "being scanned" in res.json()["detail"]
 
 
 def test_clean_cv_can_be_downloaded(client, recruiter, candidate, job, s3_mode):
@@ -65,19 +64,16 @@ def test_clean_cv_can_be_downloaded(client, recruiter, candidate, job, s3_mode):
     assert res.content == PDF_BYTES
     assert res.headers["x-content-type-options"] == "nosniff"
     assert res.headers["content-disposition"] == 'attachment; filename="cv.pdf"'
-    assert download(client, candidate, app_id).status_code == 200
     assert stored_status(app_id) == "clean"
 
 
 def test_lists_show_the_scan_result(client, recruiter, candidate, job, s3_mode):
     apply(client, candidate, job["id"])
-    assert client.get("/api/applications/me", headers=candidate).json()[0]["cv_scan_status"] == "pending"
+    assert applicants_of(client, recruiter, job["id"])[0]["cv_scan_status"] == "pending"
 
     s3_mode.set_scan_result("NO_THREATS_FOUND")
-    mine = client.get("/api/applications/me", headers=candidate).json()
-    assert mine[0]["cv_scan_status"] == "clean"
-    theirs = client.get(f"/api/applications/job/{job['id']}", headers=recruiter).json()
-    assert theirs[0]["cv_scan_status"] == "clean"
+    assert applicants_of(client, recruiter, job["id"])[0]["cv_scan_status"] == "clean"
+    assert client.get(f"/api/inbox", headers=recruiter).json()[0]["cv_scan_status"] == "clean"
 
 
 def test_infected_cv_is_blocked_and_deleted(client, recruiter, candidate, job, s3_mode):
@@ -89,7 +85,6 @@ def test_infected_cv_is_blocked_and_deleted(client, recruiter, candidate, job, s
     assert "malware" in res.json()["detail"]
     assert stored_status(app_id) == "infected"
     assert s3_mode.objects == {}  # removed from the bucket
-    assert download(client, candidate, app_id).status_code == 403
 
 
 @pytest.mark.parametrize("tag", ["UNSUPPORTED", "ACCESS_DENIED", "FAILED", "SOMETHING_NEW"])
@@ -128,13 +123,12 @@ def test_result_is_picked_up_in_the_background(client, candidate, job, s3_mode):
     assert stored_status(app_id) == "clean"  # saved by the background check
 
 
-def test_only_the_owners_can_download(client, recruiter, candidate, job, s3_mode):
+def test_only_the_owning_recruiter_can_download(client, recruiter, candidate, job, s3_mode):
     app_id = apply(client, candidate, job["id"]).json()["id"]
     s3_mode.set_scan_result("NO_THREATS_FOUND")
     other_recruiter = auth_header(client, "rec2@example.com", "recruiter")
-    other_candidate = auth_header(client, "cand2@example.com", "candidate")
     assert download(client, other_recruiter, app_id).status_code == 403
-    assert download(client, other_candidate, app_id).status_code == 403
+    assert client.get(f"/api/applications/{app_id}/cv").status_code == 401  # no login
 
 
 def test_bad_files_never_reach_s3(client, candidate, job, s3_mode):
@@ -228,7 +222,7 @@ def test_old_database_gets_the_new_columns():
         conn.execute(text("INSERT INTO applications (id, cv_file_path) VALUES (1, 'uploads/cvs/old.pdf')"))
 
     added = add_missing_columns(engine)
-    assert sorted(added) == ["applications.cv_scan_status", "applications.cv_storage"]
+    assert {"applications.cv_scan_status", "applications.cv_storage"} <= set(added)
     assert add_missing_columns(engine) == []  # safe to run again
 
     with engine.connect() as conn:

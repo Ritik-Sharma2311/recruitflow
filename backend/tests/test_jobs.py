@@ -17,9 +17,9 @@ def test_custom_pipeline_stages(client, recruiter):
     assert [s["name"] for s in stages] == ["Applied", "Call", "Hired"]
 
 
-def test_candidate_cannot_post_job(client, candidate):
-    res = client.post("/api/jobs", json={"title": "x", "description": "y"}, headers=candidate)
-    assert res.status_code == 403
+def test_posting_a_job_needs_a_recruiter_login(client):
+    res = client.post("/api/jobs", json={"title": "x", "description": "y"})
+    assert res.status_code == 401
 
 
 def test_job_from_template(client, recruiter):
@@ -45,13 +45,13 @@ def test_job_from_template(client, recruiter):
     assert res.json()["description"] == "About the role..."
 
 
-def test_open_jobs_and_my_jobs(client, recruiter, candidate, job):
+def test_open_jobs_and_my_jobs(client, recruiter, job):
     assert [j["id"] for j in client.get("/api/jobs").json()] == [job["id"]]
     assert [j["id"] for j in client.get("/api/jobs/mine", headers=recruiter).json()] == [job["id"]]
-    assert client.get("/api/jobs/mine", headers=candidate).status_code == 403
+    assert client.get("/api/jobs/mine").status_code == 401
 
 
-def test_job_lists_include_stats_for_recruiter_and_company_for_candidates(client, recruiter, candidate, job):
+def test_job_lists_include_stats_for_recruiter_and_company_for_the_public(client, recruiter, candidate, job):
     from .conftest import apply
 
     apply(client, candidate, job["id"])

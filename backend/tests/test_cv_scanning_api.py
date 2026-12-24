@@ -13,7 +13,7 @@ import pytest
 from app.core.config import settings
 from app.services import cloud_scan
 
-from .conftest import PDF_BYTES, apply, upload_dir_files
+from .conftest import PDF_BYTES, apply, status_of, upload_dir_files
 
 KEY = "test-key-123"
 
@@ -52,7 +52,7 @@ def test_clean_cv_is_accepted_and_saved(client, recruiter, candidate, job, api_m
     res = apply(client, candidate, job["id"])
     assert res.status_code == 201, res.text
     body = res.json()
-    assert body["cv_scan_status"] == "clean"  # scanned before it was saved
+    assert status_of(client, recruiter, job["id"], body["id"]) == "clean"  # scanned before it was saved
     assert len(upload_dir_files()) == 1
 
     download = client.get(f"/api/applications/{body['id']}/cv", headers=recruiter)

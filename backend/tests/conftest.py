@@ -167,6 +167,10 @@ def clean_uploads():
     yield
 
 
+def applicant(email):
+    return {"full_name": email.split("@")[0], "email": email}
+
+
 def signup(client, email, role, password="password123"):
     res = client.post(
         "/api/auth/signup",
@@ -192,8 +196,9 @@ def recruiter(client):
 
 
 @pytest.fixture
-def candidate(client):
-    return auth_header(client, "cand@example.com", "candidate")
+def candidate():
+    """An applicant. Applicants have no account: they just fill in the public form."""
+    return applicant("cand@example.com")
 
 
 @pytest.fixture
@@ -219,10 +224,16 @@ def make_zip(names):
     return buf.getvalue()
 
 
-def apply(client, headers, job_id, content=PDF_BYTES, content_type="application/pdf", filename="cv.pdf"):
-    return client.post(
-        "/api/applications",
-        data={"job_id": job_id, "cover_note": "Hello"},
-        files={"cv": (filename, content, content_type)},
-        headers=headers,
-    )
+def apply(client, who, job_id, content=PDF_BYTES, content_type="application/pdf", filename="cv.pdf", **fields):
+    """Apply through the public form. content=None sends no CV."""
+    data = {"full_name": who["full_name"], "email": who["email"], "cover_note": "Hello", **fields}
+    files = {"cv": (filename, content, content_type)} if content is not None else None
+    return client.post(f"/api/public/jobs/{job_id}/apply", data=data, files=files)
+
+
+def applicants_of(client, recruiter, job_id):
+    return client.get(f"/api/applications/job/{job_id}", headers=recruiter).json()
+
+
+def status_of(client, recruiter, job_id, application_id):
+    return next(a for a in applicants_of(client, recruiter, job_id) if a["id"] == application_id)["cv_scan_status"]

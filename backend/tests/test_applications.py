@@ -4,34 +4,40 @@ from sqlalchemy.orm import Session
 from app.db.session import SessionLocal
 from app.models.application import ApplicationStageHistory
 
-from .conftest import DOCX_TYPE, PDF_BYTES, apply, auth_header, make_zip, upload_dir_files
+from .conftest import (
+    DOCX_TYPE, PDF_BYTES, apply, applicant, applicants_of, auth_header, make_zip, upload_dir_files,
+)
 
 
-def test_candidate_applies_with_pdf(client, candidate, job, fake_clamd):
+def test_applicant_applies_with_pdf(client, recruiter, candidate, job, fake_clamd):
     res = apply(client, candidate, job["id"])
     assert res.status_code == 201, res.text
     body = res.json()
     assert "cv_file_path" not in body  # internal path never leaks
+    assert set(body) == {"id", "job_title", "message"}  # the public gets a receipt, not the record
     assert len(upload_dir_files()) == 1
     assert fake_clamd.scanned == [PDF_BYTES]  # every upload is virus-scanned
 
     stages = client.get(f"/api/applications/job/{job['id']}/stages").json()
-    assert body["current_stage_id"] == stages[0]["id"]  # starts at "Applied"
+    [stored] = applicants_of(client, recruiter, job["id"])
+    assert stored["current_stage_id"] == stages[0]["id"]  # starts at "Applied"
+    assert stored["source"] == "website"
 
 
-def test_candidate_applies_with_real_docx(client, candidate, job):
+def test_applying_needs_no_login(client, job, candidate):
+    assert apply(client, candidate, job["id"]).status_code == 201  # no Authorization header anywhere
+
+
+def test_applicant_applies_with_real_docx(client, candidate, job):
     docx = make_zip(["[Content_Types].xml", "word/document.xml"])
     res = apply(client, candidate, job["id"], docx, DOCX_TYPE, "cv.docx")
     assert res.status_code == 201, res.text
 
 
-def test_cannot_apply_twice(client, candidate, job):
+def test_cannot_apply_twice_with_the_same_email(client, candidate, job):
     assert apply(client, candidate, job["id"]).status_code == 201
     assert apply(client, candidate, job["id"]).status_code == 400
-
-
-def test_recruiter_cannot_apply(client, recruiter, job):
-    assert apply(client, recruiter, job["id"]).status_code == 403
+    assert apply(client, applicant("CAND@example.com"), job["id"]).status_code == 400  # case doesn't matter
 
 
 @pytest.mark.parametrize(
@@ -57,12 +63,13 @@ def test_oversized_cv_is_rejected(client, candidate, job):
     assert "limit" in res.json()["detail"]
 
 
-def test_infected_file_is_rejected(client, candidate, job, fake_clamd):
+def test_infected_file_is_rejected(client, recruiter, candidate, job, fake_clamd):
     fake_clamd.reply = {"stream": ("FOUND", "Eicar-Test-Signature")}
     res = apply(client, candidate, job["id"])
     assert res.status_code == 400
     assert "malware" in res.json()["detail"]
     assert upload_dir_files() == []
+    assert applicants_of(client, recruiter, job["id"]) == []
 
 
 def test_scan_error_is_rejected(client, candidate, job, fake_clamd):
@@ -99,20 +106,17 @@ def test_cv_download_permissions(client, recruiter, candidate, job):
     assert res.headers["content-disposition"].startswith("attachment")
     assert 'filename="cv.pdf"' in res.headers["content-disposition"]
 
-    assert client.get(f"/api/applications/{app_id}/cv", headers=candidate).status_code == 200
-
     other_recruiter = auth_header(client, "rec2@example.com", "recruiter")
-    other_candidate = auth_header(client, "cand2@example.com", "candidate")
     assert client.get(f"/api/applications/{app_id}/cv", headers=other_recruiter).status_code == 403
-    assert client.get(f"/api/applications/{app_id}/cv", headers=other_candidate).status_code == 403
+    assert client.get(f"/api/applications/{app_id}/cv").status_code == 401  # applicants have no login
 
 
 def test_recruiter_sees_applicants_only_for_own_jobs(client, recruiter, candidate, job):
     apply(client, candidate, job["id"])
-    assert len(client.get(f"/api/applications/job/{job['id']}", headers=recruiter).json()) == 1
+    assert len(applicants_of(client, recruiter, job["id"])) == 1
     other = auth_header(client, "rec2@example.com", "recruiter")
     assert client.get(f"/api/applications/job/{job['id']}", headers=other).status_code == 404
-    assert len(client.get("/api/applications/me", headers=candidate).json()) == 1
+    assert client.get("/api/inbox", headers=other).json() == []
 
 
 def test_move_stage_records_history_and_updates_funnel(client, recruiter, candidate, job):
@@ -150,12 +154,8 @@ def test_other_recruiter_cannot_move_stage(client, recruiter, candidate, job):
 
 def test_application_responses_include_readable_names(client, recruiter, candidate, job):
     apply(client, candidate, job["id"])
-
-    for_recruiter = client.get(f"/api/applications/job/{job['id']}", headers=recruiter).json()[0]
-    assert for_recruiter["candidate_name"] == "cand"
-    assert for_recruiter["candidate_email"] == "cand@example.com"
-    assert for_recruiter["current_stage_name"] == "Applied"
-
-    for_candidate = client.get("/api/applications/me", headers=candidate).json()[0]
-    assert for_candidate["job_title"] == "Backend Engineer"
-    assert for_candidate["current_stage_name"] == "Applied"
+    row = applicants_of(client, recruiter, job["id"])[0]
+    assert row["candidate_name"] == "cand"
+    assert row["candidate_email"] == "cand@example.com"
+    assert row["current_stage_name"] == "Applied"
+    assert row["job_title"] == "Backend Engineer"

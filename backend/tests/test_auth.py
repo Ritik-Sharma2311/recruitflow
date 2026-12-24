@@ -6,22 +6,22 @@ from .conftest import login, signup
 
 
 def test_signup_and_login(client):
-    user = signup(client, "a@example.com", "candidate")
-    assert user["role"] == "candidate"
+    user = signup(client, "a@example.com", "recruiter")
+    assert user["role"] == "recruiter"
     assert "hashed_password" not in user
 
     res = login(client, "a@example.com")
     assert res.status_code == 200
     body = res.json()
     assert body["token_type"] == "bearer"
-    assert body["role"] == "candidate"
+    assert body["role"] == "recruiter"
 
 
 def test_signup_rejects_duplicate_email(client):
-    signup(client, "a@example.com", "candidate")
+    signup(client, "a@example.com", "recruiter")
     res = client.post(
         "/api/auth/signup",
-        json={"email": "a@example.com", "full_name": "A", "password": "password123", "role": "candidate"},
+        json={"email": "a@example.com", "full_name": "A", "password": "password123", "role": "recruiter"},
     )
     assert res.status_code == 400
 
@@ -29,19 +29,19 @@ def test_signup_rejects_duplicate_email(client):
 def test_signup_rejects_short_password(client):
     res = client.post(
         "/api/auth/signup",
-        json={"email": "a@example.com", "full_name": "A", "password": "short", "role": "candidate"},
+        json={"email": "a@example.com", "full_name": "A", "password": "short", "role": "recruiter"},
     )
     assert res.status_code == 422
 
 
 def test_wrong_password_is_rejected(client):
-    signup(client, "a@example.com", "candidate")
+    signup(client, "a@example.com", "recruiter")
     assert login(client, "a@example.com", "wrong-password").status_code == 401
     assert login(client, "nobody@example.com").status_code == 401
 
 
 def test_account_locks_after_repeated_failures(client):
-    signup(client, "a@example.com", "candidate")
+    signup(client, "a@example.com", "recruiter")
     for _ in range(5):
         assert login(client, "a@example.com", "wrong-password").status_code == 401
 
@@ -50,7 +50,7 @@ def test_account_locks_after_repeated_failures(client):
 
 
 def test_every_login_attempt_is_logged(client):
-    signup(client, "a@example.com", "candidate")
+    signup(client, "a@example.com", "recruiter")
     login(client, "a@example.com", "wrong-password")
     login(client, "a@example.com")
 
@@ -83,3 +83,26 @@ def test_me_returns_current_user(client):
     assert res.json()["email"] == "a@example.com"
     assert res.json()["role"] == "recruiter"
     assert client.get("/api/auth/me").status_code == 401
+
+
+def test_applicants_cannot_create_accounts(client):
+    res = client.post(
+        "/api/auth/signup",
+        json={"email": "x@example.com", "full_name": "X", "password": "password123", "role": "candidate"},
+    )
+    assert res.status_code == 400
+    assert "recruiter" in res.json()["detail"].lower()
+
+
+def test_old_candidate_accounts_cannot_log_in(client):
+    from app.core.security import hash_password
+    from app.models.user import User, UserRole
+
+    db = SessionLocal()
+    try:
+        db.add(User(email="old@example.com", full_name="Old", hashed_password=hash_password("password123"),
+                    role=UserRole.CANDIDATE))
+        db.commit()
+    finally:
+        db.close()
+    assert login(client, "old@example.com").status_code == 403

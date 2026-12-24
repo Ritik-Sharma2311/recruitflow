@@ -21,7 +21,7 @@ def test_new_job_is_posted_to_linkedin_automatically(client, recruiter, job):
     text = post["post_text"]
     assert "Backend Engineer" in text
     assert "📍 Remote" in text
-    assert f"/jobs?job={job['id']}" in text
+    assert f"/apply/{job['id']}" in text
     assert "#hiring" in text and "#BackendEngineer" in text
 
 
@@ -76,10 +76,9 @@ def test_only_failed_posts_can_be_retried(client, recruiter, job):
     assert res.status_code == 400
 
 
-def test_linkedin_post_is_private_to_the_job_owner(client, recruiter, candidate, job):
+def test_linkedin_post_is_private_to_the_job_owner(client, recruiter, job):
     other = auth_header(client, "rec2@example.com", "recruiter")
     assert client.get(f"/api/jobs/{job['id']}/linkedin", headers=other).status_code == 404
-    assert client.get(f"/api/jobs/{job['id']}/linkedin", headers=candidate).status_code == 403
     assert client.post(f"/api/jobs/{job['id']}/linkedin/retry", headers=other).status_code == 404
 
 

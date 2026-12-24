@@ -65,9 +65,9 @@ def test_status_when_app_not_configured(client, recruiter):
     assert "LINKEDIN_CLIENT_ID" in res.json()["detail"]
 
 
-def test_only_recruiters_can_connect(client, candidate, oauth_app):
-    assert client.get("/api/linkedin/connect", headers=candidate).status_code == 403
-    assert client.get("/api/linkedin/status", headers=candidate).status_code == 403
+def test_only_recruiters_can_connect(client, oauth_app):
+    assert client.get("/api/linkedin/connect").status_code == 401
+    assert client.get("/api/linkedin/status").status_code == 401
     assert client.get("/api/linkedin/connect").status_code == 401
 
 
