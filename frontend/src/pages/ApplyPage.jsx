@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import EmptyState from "../components/EmptyState";
+import LoadError from "../components/LoadError";
 import Icon from "../components/Icon";
 import PublicShell from "../components/PublicShell";
 import { useToast } from "../context/ToastContext";
@@ -28,9 +29,13 @@ const EMPTY = {
 // LinkedIn link and the other details are what the recruiter works from).
 export default function ApplyPage() {
   const { jobId } = useParams();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const [job, setJob] = useState(undefined);
-  const [form, setForm] = useState(EMPTY);
+  // Restores what was typed before leaving for LinkedIn.
+  const draftKey = `apply-draft:${jobId}`;
+  const [form, setForm] = useState(() => ({ ...EMPTY, ...JSON.parse(sessionStorage.getItem(draftKey) || "{}") }));
+  const [failed, setFailed] = useState(false);
+  const cameBack = useRef(false);
   const [file, setFile] = useState(null);
   const [linkedinToken, setLinkedinToken] = useState(null);
   const [error, setError] = useState(null);
@@ -40,13 +45,19 @@ export default function ApplyPage() {
   const toast = useToast();
 
   useEffect(() => {
-    api.get(`/api/public/jobs/${jobId}`).then(({ data }) => setJob(data)).catch(() => setJob(null));
+    api.get(`/api/public/jobs/${jobId}`).then(({ data }) => setJob(data)).catch((err) => (err.response?.status === 404 || err.response?.status === 422 ? setJob(null) : setFailed(true)));
   }, [jobId]);
 
   // Back from "Apply with LinkedIn": prefill the name and email LinkedIn confirmed.
   useEffect(() => {
     const token = params.get("li");
-    if (params.get("linkedin") === "cancelled") toast.info("LinkedIn sign-in cancelled", "You can still fill in the form.");
+    const result = params.get("linkedin");
+    if ((!token && !result) || cameBack.current) return;
+    cameBack.current = true;
+    sessionStorage.removeItem(draftKey);
+    setParams({}, { replace: true }); // keep the signed note out of the address bar and history
+    if (result === "cancelled") toast.info("LinkedIn sign-in cancelled", "You can still fill in the form.");
+    if (result === "failed") toast.error("LinkedIn sign-in failed", "You can still fill in the form.");
     if (!token) return;
     api.get("/api/public/linkedin/profile", { params: { token } })
       .then(({ data }) => {
@@ -69,6 +80,7 @@ export default function ApplyPage() {
   async function applyWithLinkedIn() {
     try {
       const { data } = await api.get("/api/public/linkedin/start", { params: { job_id: jobId } });
+      sessionStorage.setItem(draftKey, JSON.stringify(form));
       window.location.href = data.url;
     } catch (err) {
       toast.error("Apply with LinkedIn isn't available", errorMessage(err));
@@ -96,6 +108,7 @@ export default function ApplyPage() {
     }
   }
 
+  if (failed) return <PublicShell><LoadError /></PublicShell>;
   if (job === undefined) {
     return <PublicShell><div className="card stack">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 48 }} />)}</div></PublicShell>;
   }
@@ -140,7 +153,7 @@ export default function ApplyPage() {
 
         <form className="card" onSubmit={submit}>
           <h2 style={{ marginBottom: "0.25rem" }}>Apply for this job</h2>
-          <p className="muted small" style={{ marginBottom: "1rem" }}>No account needed. A CV is optional, but the more you tell us the better.</p>
+          <p className="muted small" style={{ marginBottom: "1rem" }}>No account needed. A CV is optional, but the more you tell us the better. If you use Apply with LinkedIn, attach your CV afterwards.</p>
 
           {linkedinToken ? (
             <div className="alert alert-success" style={{ marginBottom: "1rem" }}>

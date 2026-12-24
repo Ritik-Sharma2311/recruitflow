@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import EmptyState from "../components/EmptyState";
+import LoadError from "../components/LoadError";
 import Icon from "../components/Icon";
 import PublicShell from "../components/PublicShell";
 import { timeAgo } from "../utils/format";
@@ -10,10 +11,11 @@ import { timeAgo } from "../utils/format";
 // goes straight to the form.
 export default function PublicJobs() {
   const [jobs, setJobs] = useState(null);
+  const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState("");
 
   useEffect(() => {
-    api.get("/api/jobs").then(({ data }) => setJobs(data)).catch(() => setJobs([]));
+    api.get("/api/jobs").then(({ data }) => setJobs(data)).catch(() => setFailed(true));
   }, []);
 
   const visible = useMemo(() => {
@@ -38,7 +40,9 @@ export default function PublicJobs() {
         </div>
       </div>
 
-      {jobs === null ? (
+      {failed ? (
+        <LoadError />
+      ) : jobs === null ? (
         <div className="card stack">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 64 }} />)}</div>
       ) : visible.length === 0 ? (
         <div className="card">

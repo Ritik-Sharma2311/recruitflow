@@ -6,6 +6,7 @@ import Avatar from "../components/Avatar";
 import EmptyState from "../components/EmptyState";
 import Icon from "../components/Icon";
 import LinkedInPostCard from "../components/LinkedInPostCard";
+import LoadError from "../components/LoadError";
 import ApplicantProfile from "../components/ApplicantProfile";
 import ScanBadge, { cvBlockedReason, isCvReady } from "../components/ScanBadge";
 import SourceBadge from "../components/SourceBadge";
@@ -73,6 +74,7 @@ export default function JobDetail() {
   const [applications, setApplications] = useState([]);
   const [stages, setStages] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [dragging, setDragging] = useState(null);
   const [dropTarget, setDropTarget] = useState(null);
   const [selected, setSelected] = useState(null);
@@ -90,7 +92,10 @@ export default function JobDetail() {
       setStages(stagesRes.data);
       setLoading(false);
     }
-    load().catch(() => setLoading(false));
+    load().catch((err) => {
+      setFailed(err.response?.status !== 404);
+      setLoading(false);
+    });
   }, [jobId]);
 
   const reloadApplications = useCallback(async () => {
@@ -111,7 +116,6 @@ export default function JobDetail() {
   // Optimistic move: update the board first, roll back if the API refuses.
   async function moveStage(app, stageId) {
     if (!stageId || app.current_stage_id === stageId) return;
-    const previous = applications;
     const name = stageName(stageId);
     const moved = { ...app, current_stage_id: stageId, current_stage_name: name };
     setApplications((list) => list.map((a) => (a.id === app.id ? moved : a)));
@@ -120,7 +124,8 @@ export default function JobDetail() {
       await api.patch(`/api/applications/${app.id}/stage`, { stage_id: stageId });
       toast.success(`Moved to ${name}`, app.candidate_name);
     } catch (err) {
-      setApplications(previous);
+      // put back only this applicant: other moves may have succeeded meanwhile
+      setApplications((list) => list.map((a) => (a.id === app.id ? app : a)));
       if (selected?.id === app.id) setSelected(app);
       toast.error("Couldn't move candidate", errorMessage(err));
     }
@@ -152,6 +157,7 @@ export default function JobDetail() {
       </div>
     );
   }
+  if (failed) return <LoadError />;
   if (!job) return <EmptyState icon="alert" title="Job not found">It may have been removed.</EmptyState>;
 
   const total = applications.length;

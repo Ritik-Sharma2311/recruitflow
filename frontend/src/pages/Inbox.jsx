@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { downloadCv } from "../api/downloadCv";
 import ApplicantProfile from "../components/ApplicantProfile";
 import Avatar from "../components/Avatar";
 import EmptyState from "../components/EmptyState";
 import Icon from "../components/Icon";
+import LoadError from "../components/LoadError";
 import ScanBadge from "../components/ScanBadge";
 import Sheet from "../components/Sheet";
 import SourceBadge from "../components/SourceBadge";
@@ -19,6 +20,9 @@ const PAGE_SIZE = 100;
 
 export default function Inbox() {
   const [items, setItems] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [unassigned, setUnassigned] = useState(0);
+  const latest = useRef(0);
   const [jobs, setJobs] = useState([]);
   const [status, setStatus] = useState(null);
   const [source, setSource] = useState("");
@@ -32,28 +36,29 @@ export default function Inbox() {
     const params = { limit };
     if (source) params.source = source;
     if (onlyUnassigned) params.unassigned = true;
-    const { data } = await api.get("/api/inbox", { params });
+    const request = ++latest.current;
+    const [{ data }, { data: count }] = await Promise.all([
+      api.get("/api/inbox", { params }),
+      api.get("/api/inbox/unassigned-count"),
+    ]);
+    if (request !== latest.current) return; // a newer filter was chosen meanwhile
+    setFailed(false);
+    setUnassigned(count.count);
     setItems(data);
     setSelected((cur) => (cur ? data.find((a) => a.id === cur.id) || cur : cur));
   }, [source, onlyUnassigned, limit]);
 
-  useEffect(() => { load().catch(() => setItems([])); }, [load]);
+  useEffect(() => { load().catch(() => setFailed(true)); }, [load]);
   useEffect(() => {
     api.get("/api/jobs/mine").then(({ data }) => setJobs(data)).catch(() => {});
     api.get("/api/inbox/status").then(({ data }) => setStatus(data)).catch(() => {});
   }, []);
   usePollWhilePending(items, load);
 
-  const counts = useMemo(() => {
-    const c = { total: items?.length || 0, unassigned: 0 };
-    (items || []).forEach((a) => { if (!a.job_id) c.unassigned += 1; });
-    return c;
-  }, [items]);
-
   async function checkMailbox() {
     setSyncing(true);
     try {
-      const { data } = await api.post("/api/inbox/sync");
+      const { data } = await api.post("/api/inbox/sync", null, { timeout: 0 }); // scanning many CVs can be slow
       const parts = [];
       if (data.created) parts.push(`${data.created} new applicant${data.created === 1 ? "" : "s"}`);
       if (data.updated) parts.push(`${data.updated} CV${data.updated === 1 ? "" : "s"} added`);
@@ -117,13 +122,15 @@ export default function Inbox() {
         </div>
         <label className="row small" style={{ gap: "0.4rem" }}>
           <input type="checkbox" checked={onlyUnassigned} onChange={(e) => setOnlyUnassigned(e.target.checked)} />
-          Not filed under a job{counts.unassigned ? ` (${counts.unassigned})` : ""}
+          Not filed under a job{unassigned ? ` (${unassigned})` : ""}
         </label>
         <span className="spacer" />
-        <span className="muted small">{counts.total} applicant{counts.total === 1 ? "" : "s"}</span>
+        <span className="muted small">{items?.length || 0} applicant{items?.length === 1 ? "" : "s"}</span>
       </div>
 
-      {items === null ? (
+      {failed ? (
+        <LoadError onRetry={() => load().catch(() => setFailed(true))} />
+      ) : items === null ? (
         <div className="card stack">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 56 }} />)}</div>
       ) : items.length === 0 ? (
         <div className="card">

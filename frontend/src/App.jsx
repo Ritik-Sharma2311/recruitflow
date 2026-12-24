@@ -14,8 +14,8 @@ import Inbox from "./pages/Inbox";
 // Applicants have no accounts: the front door is the public job list.
 // Recruiters who are logged in go straight to their dashboard.
 function Home() {
-  const { isAuthenticated } = useAuth();
-  return <Navigate to={isAuthenticated ? "/recruiter" : "/jobs"} replace />;
+  const { isAuthenticated, role } = useAuth();
+  return <Navigate to={isAuthenticated && role === "recruiter" ? "/recruiter" : "/jobs"} replace />;
 }
 
 export default function App() {

@@ -7,6 +7,7 @@ import uuid
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
+from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import require_recruiter
@@ -49,6 +50,14 @@ def inbox(
     applications = query.order_by(Application.created_at.desc()).offset(offset).limit(limit).all()
     refresh_pending(applications, db)
     return applications
+
+
+@router.get("/inbox/unassigned-count")
+def unassigned_count(recruiter: User = Depends(require_recruiter), db: Session = Depends(get_db)):
+    count = db.query(func.count(Application.id)).filter(
+        Application.recruiter_id == recruiter.id, Application.job_id.is_(None)
+    ).scalar()
+    return {"count": count}
 
 
 def _owned_by_other(db: Session, recruiter: User) -> bool:

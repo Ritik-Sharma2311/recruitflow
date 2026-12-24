@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import EmptyState from "../components/EmptyState";
 import LinkedInConnect from "../components/LinkedInConnect";
+import LoadError from "../components/LoadError";
 import Icon from "../components/Icon";
 import PostJobDrawer from "../components/PostJobDrawer";
 import { useAuth } from "../context/AuthContext";
@@ -82,6 +83,7 @@ function SkeletonGrid() {
 export default function RecruiterDashboard() {
   const { user } = useAuth();
   const [jobs, setJobs] = useState(null);
+  const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("newest");
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -102,8 +104,13 @@ export default function RecruiterDashboard() {
   }, [params, setParams, toast]);
 
   async function loadJobs() {
-    const { data } = await api.get("/api/jobs/mine");
-    setJobs(data);
+    try {
+      const { data } = await api.get("/api/jobs/mine");
+      setJobs(data);
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
   }
 
   useEffect(() => {
@@ -177,7 +184,9 @@ export default function RecruiterDashboard() {
         </div>
       )}
 
-      {jobs === null ? (
+      {jobs === null && failed ? (
+        <LoadError onRetry={loadJobs} />
+      ) : jobs === null ? (
         <SkeletonGrid />
       ) : jobs.length === 0 ? (
         <div className="card">
