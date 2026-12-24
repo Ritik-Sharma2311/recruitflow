@@ -109,7 +109,7 @@ def build_post_text(job: Job, company_name: str | None, template: JobTemplate | 
     if fields.get("seniority"):
         lines.append(f"🎯 Level: {fields['seniority']}")
 
-    apply_url = f"{settings.PUBLIC_APP_URL.rstrip('/')}/jobs?job={job.id}"
+    apply_url = f"{settings.PUBLIC_APP_URL.rstrip('/')}/apply/{job.id}"
     lines += ["", f"👉 Apply here: {apply_url}", ""]
     lines.append(" ".join(tag for tag in ["#hiring", "#jobs", _hashtag(job.title)] if tag))
     return "\n".join(lines)

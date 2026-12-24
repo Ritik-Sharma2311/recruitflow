@@ -18,7 +18,7 @@ from app.core.config import settings
 from app.core.security import create_access_token, hash_password, verify_password
 from app.db.session import get_db
 from app.models.security import LoginAttempt
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.schemas.user import LoginRequest, Token, UserCreate, UserOut
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -38,6 +38,10 @@ def _is_locked(locked_until: datetime | None) -> bool:
 
 @router.post("/signup", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 def signup(payload: UserCreate, db: Session = Depends(get_db)):
+    # Applicants don't have accounts (they apply on the public form), so the
+    # only accounts are recruiters.
+    if payload.role != UserRole.RECRUITER:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Only recruiter accounts can be created. Applicants don't need one.")
     existing = db.query(User).filter(User.email == payload.email).first()
     if existing:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Email already registered")
@@ -86,7 +90,7 @@ def login(request: Request, payload: LoginRequest, db: Session = Depends(get_db)
         log_attempt(False)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Incorrect email or password")
 
-    if not user.is_active:
+    if not user.is_active or user.role != UserRole.RECRUITER:
         log_attempt(False)
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Account disabled")
 

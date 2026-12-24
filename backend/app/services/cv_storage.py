@@ -33,6 +33,7 @@ GUARDDUTY_TAG = "GuardDutyMalwareScanStatus"
 
 
 class ScanStatus(str, enum.Enum):
+    NONE = "none"  # the applicant supplied no CV, so there is nothing to scan
     PENDING = "pending"
     CLEAN = "clean"
     INFECTED = "infected"

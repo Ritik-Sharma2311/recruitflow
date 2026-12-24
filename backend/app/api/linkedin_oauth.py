@@ -90,7 +90,7 @@ def start_connect(recruiter: User = Depends(require_recruiter)):
         "client_id": settings.LINKEDIN_CLIENT_ID,
         "redirect_uri": settings.LINKEDIN_REDIRECT_URI,
         "state": state,
-        "scope": SCOPES,
+        "scope": " ".join([SCOPES, *settings.LINKEDIN_EXTRA_SCOPES.split()]),
     })
     return {"url": f"{AUTHORIZE_URL}?{query}"}
 
@@ -117,6 +117,50 @@ def _recruiter_from_state(state: str | None, db: Session) -> User | None:
     return user
 
 
+def _apply_job_from_state(state: str | None) -> str | None:
+    if not state:
+        return None
+    try:
+        payload = jwt.decode(state, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+    except JWTError:
+        return None
+    return payload.get("job_id") if payload.get("purpose") == "linkedin_apply" else None
+
+
+def _finish_apply(job_id: str, code: str | None, error: str | None) -> RedirectResponse:
+    """The applicant signed in with LinkedIn: read their name and email, then send them back to the form."""
+    from app.api.public import sign_profile_token
+
+    base = f"{settings.PUBLIC_APP_URL.rstrip('/')}/apply/{job_id}"
+    if error or not code:
+        return RedirectResponse(f"{base}?{urlencode({'linkedin': 'cancelled'})}", status_code=302)
+    try:
+        with linkedin_service.http_client() as client:
+            token_res = client.post(TOKEN_URL, data={
+                "grant_type": "authorization_code",
+                "code": code,
+                "redirect_uri": settings.LINKEDIN_REDIRECT_URI,
+                "client_id": settings.LINKEDIN_CLIENT_ID,
+                "client_secret": settings.LINKEDIN_CLIENT_SECRET,
+            })
+            if token_res.status_code != 200 or "access_token" not in token_res.json():
+                return RedirectResponse(f"{base}?{urlencode({'linkedin': 'failed'})}", status_code=302)
+            profile_res = client.get(
+                linkedin_service.LINKEDIN_USERINFO_URL,
+                headers={"Authorization": f"Bearer {token_res.json()['access_token']}"},
+            )
+            if profile_res.status_code != 200:
+                return RedirectResponse(f"{base}?{urlencode({'linkedin': 'failed'})}", status_code=302)
+            profile = profile_res.json()
+    except (httpx.HTTPError, ValueError):
+        return RedirectResponse(f"{base}?{urlencode({'linkedin': 'failed'})}", status_code=302)
+    # The LinkedIn access token is dropped here: only the confirmed name and
+    # email travel on, in a short-lived signed note.
+    email = profile.get("email") if profile.get("email_verified", True) else None
+    token = sign_profile_token(profile.get("name"), email)
+    return RedirectResponse(f"{base}?{urlencode({'li': token})}", status_code=302)
+
+
 @router.get("/callback", include_in_schema=False)
 def oauth_callback(
     code: str | None = None,
@@ -125,6 +169,12 @@ def oauth_callback(
     db: Session = Depends(get_db),
 ):
     # LinkedIn sends the browser here; answer with redirects, not JSON.
+    # The same registered redirect URL also serves "Apply with LinkedIn" on the
+    # public form; the signed state says which flow this is.
+    apply_job = _apply_job_from_state(state)
+    if apply_job is not None:
+        return _finish_apply(apply_job, code, error)
+
     if error:  # e.g. the recruiter clicked Cancel on LinkedIn
         return _back_to_dashboard("error", "cancelled" if "cancel" in error else error)
 

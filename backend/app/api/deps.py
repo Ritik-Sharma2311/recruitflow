@@ -37,9 +37,3 @@ def require_recruiter(user: User = Depends(get_current_user)) -> User:
     if user.role != UserRole.RECRUITER:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Recruiter access required")
     return user
-
-
-def require_candidate(user: User = Depends(get_current_user)) -> User:
-    if user.role != UserRole.CANDIDATE:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Candidate access required")
-    return user
